@@ -9,6 +9,14 @@
   'use strict';
 
   // Application State
+  // Only the newest search may write to the page: typing fast or switching tabs mid-request
+  // used to let a slower, older response overwrite the results of the newer one.
+  let activeSearchController = null;
+
+  const SAFE_LINK_PROTOCOLS = ['http:', 'https:', 'mailto:'];
+  // Scratchpad links: [label](url) for http(s) URLs only, so clipped results become clickable.
+  const MARKDOWN_LINK = /\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g;
+
   const state = {
     currentQuery: '',
     currentCategory: 'all',
@@ -1068,6 +1076,10 @@
 
     if (!query) return;
 
+    if (activeSearchController) activeSearchController.abort();
+    const searchController = new AbortController();
+    activeSearchController = searchController;
+
     // Reset UI
     clearSearchViews();
     searchHero.classList.add('hero-compact');
@@ -1092,8 +1104,10 @@
         blocked: blockedParam
       });
 
-      const res = await fetch(`/api/search?${params.toString()}`);
+      const res = await fetch(`/api/search?${params.toString()}`, { signal: searchController.signal });
+      if (!res.ok) throw new Error(`The search server answered with HTTP ${res.status}.`);
       const data = await res.json();
+      if (searchController !== activeSearchController) return;
 
       resultsSkeleton.style.display = 'none';
 
@@ -1126,8 +1140,10 @@
 
       if (category === 'images') {
         renderImagesGrid(state.results);
+        resultsCountText.textContent = describeMediaCount(state.results.length, 'image');
       } else if (category === 'videos') {
         renderVideosGrid(state.results);
+        resultsCountText.textContent = describeMediaCount(state.results.length, 'video');
       } else {
         renderResults(state.results, query);
 
@@ -1142,13 +1158,38 @@
       incrementMetric('trackersBlocked', state.results.length * 3);
 
     } catch (err) {
+      if (err.name === 'AbortError' || searchController !== activeSearchController) return;
       resultsSkeleton.style.display = 'none';
+      resultsCountText.textContent = 'Search did not complete';
+      const isNetworkFailure = err instanceof TypeError;
+      const reason = isNetworkFailure
+        ? 'Aegis could not reach its search server. If you run it yourself, check that it is still running, then try again.'
+        : (err.message || 'Something went wrong while fetching results.');
       resultsFeed.innerHTML = `
-        <div class="empty-results-box">
+        <div class="empty-results-box search-error-box" role="alert">
           <h3>Search request failed</h3>
-          <p>${escapeHtml(err.message || 'Could not connect to search backend.')}</p>
+          <p>${escapeHtml(reason)}</p>
+          <button type="button" class="btn-sync-folder btn-retry-search">Try again</button>
         </div>
       `;
+      resultsFeed.querySelector('.btn-retry-search')?.addEventListener('click', () => executeSearch(query, category));
+    }
+  }
+
+  function describeMediaCount(count, noun) {
+    if (count === 0) return `No ${noun}s found`;
+    return `${count} ${noun}${count === 1 ? '' : 's'} retrieved anonymously`;
+  }
+
+  // Result data comes from scraped pages, crawled sites and imported files, so a link's
+  // scheme can't be trusted: anything but http(s)/mailto renders as an inert '#'.
+  function safeHref(url) {
+    if (!url) return '#';
+    try {
+      const parsed = new URL(url, window.location.origin);
+      return SAFE_LINK_PROTOCOLS.includes(parsed.protocol) ? url : '#';
+    } catch {
+      return '#';
     }
   }
 
@@ -1607,19 +1648,22 @@
     }
   }
 
+  // Text is escaped first, so the only HTML in the output is what these rules add.
   function renderSimpleMarkdown(text) {
     if (!text) return '';
     return escapeHtml(text)
       .replace(/^### (.*$)/gim, '<h3>$1</h3>')
       .replace(/^## (.*$)/gim, '<h2>$1</h2>')
       .replace(/^# (.*$)/gim, '<h1>$1</h1>')
-      .replace(/\*\*(.*)\*\*/gim, '<strong>$1</strong>')
-      .replace(/\*(.*)\*/gim, '<em>$1</em>')
-      .replace(/`([^`]+)`/gim, '<code>$1</code>')
-      .replace(/^\> (.*$)/gim, '<blockquote>$1</blockquote>')
+      .replace(MARKDOWN_LINK, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+      .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
+      .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+      .replace(/^&gt; (.*$)/gim, '<blockquote>$1</blockquote>')
       .replace(/^- (.*$)/gim, '<li>$1</li>')
-      .replace(/\n\n/gim, '<p></p>')
-      .replace(/\n/gim, '<br>');
+      .replace(/((?:<li>.*<\/li>\n?)+)/g, (list) => `<ul>${list.replace(/\n/g, '')}</ul>`)
+      .replace(/\n\n/g, '<p></p>')
+      .replace(/\n/g, '<br>');
   }
 
   function insertTextAtCursor(textarea, textToInsert) {
@@ -1790,7 +1834,7 @@
             ` : ''}
           </div>
 
-          <a href="${escapeHtml(item.url || '#')}" target="_blank" rel="noopener noreferrer" class="result-title-link no-intercept">
+          <a href="${escapeHtml(safeHref(item.url))}" target="_blank" rel="noopener noreferrer" class="result-title-link no-intercept">
             ${escapeHtml(item.title)}
           </a>
 
@@ -2064,7 +2108,7 @@
       readerDocByline.textContent = 'Direct link available below';
       readerModalBody.innerHTML = `
         <p style="color: #f87171;">This website blocks automated reader extraction or timed out.</p>
-        <p>You can still open the direct sanitized link securely in an isolated tab: <a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" style="color: var(--text-link);">${escapeHtml(url)}</a></p>
+        <p>You can still open the direct sanitized link securely in an isolated tab: <a href="${escapeHtml(safeHref(url))}" target="_blank" rel="noopener noreferrer" style="color: var(--text-link);">${escapeHtml(url)}</a></p>
       `;
     }
   }
@@ -3434,7 +3478,7 @@
     `).join('');
 
     const sourceLinks = (kg.sources || []).map(s => `
-      <a href="${escapeHtml(s.url)}" class="kg-source-link" data-url="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.name)}</a>
+      <a href="${escapeHtml(safeHref(s.url))}" class="kg-source-link" data-url="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.name)}</a>
     `).join('');
 
     knowledgeGraphSidebar.innerHTML = `
@@ -3702,7 +3746,7 @@
       <tr>
         <td>
           <div class="doc-title-cell">
-            <a href="${escapeHtml(doc.url)}" target="_blank" rel="noopener noreferrer" class="doc-title-link">
+            <a href="${escapeHtml(safeHref(doc.url))}" target="_blank" rel="noopener noreferrer" class="doc-title-link">
               ${escapeHtml(doc.title || doc.url)}
             </a>
             <span class="doc-url-sub">${escapeHtml(doc.url)}</span>
@@ -5262,7 +5306,7 @@
           <span class="bookmark-domain">${escapeHtml(b.domain || 'Web')}</span>
           <span style="font-family: var(--font-mono); font-size: 0.72rem; color: var(--text-tertiary);">${escapeHtml(b.date || '')}</span>
         </div>
-        <a href="${escapeHtml(b.url)}" target="_blank" rel="noopener noreferrer" class="bookmark-title" data-url="${escapeHtml(b.url)}">
+        <a href="${escapeHtml(safeHref(b.url))}" target="_blank" rel="noopener noreferrer" class="bookmark-title" data-url="${escapeHtml(b.url)}">
           ${escapeHtml(b.title || b.url)}
         </a>
         <div class="bookmark-actions">
