@@ -620,3 +620,31 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent-emerald);
   .home-tool, .home-tool + .home-tool { padding: 18px 0; border-left: 0; }
   .home-tool + .home-tool { border-top: 1px solid var(--bg-glass-border); }
 }
+
+/* ==========================================================================
+   Home: the ledger. A plain statement of what is stored about this session,
+   set beside the headline so the promise is read as a fact, not a slogan.
+   ========================================================================== */
+.hero-lead { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 48px; align-items: end; margin-bottom: 20px; }
+.hero-lead .hero-title { margin-bottom: 0; }
+.session-ledger {
+  border-top: 2px solid var(--accent-emerald);
+  background: var(--bg-surface);
+  padding: 14px 18px 8px;
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  animation: rise 520ms cubic-bezier(0.2, 0, 0, 1) 300ms both;
+}
+.ledger-title { font-family: var(--font-display); font-weight: 600; font-size: .95rem; letter-spacing: -0.01em; color: var(--text-primary); margin: 0 0 6px; }
+.ledger-rows { margin: 0; }
+.ledger-rows > div { display: flex; align-items: baseline; gap: 8px; padding: 7px 0; border-top: 1px solid var(--bg-glass-border); font-size: .88rem; }
+.ledger-rows > div:first-child { border-top: 0; }
+.ledger-rows dt { color: var(--text-secondary); }
+.ledger-rows dt::after { content: ""; }
+.ledger-rows dd { margin: 0 0 0 auto; color: var(--text-primary); font-weight: 500; text-align: right; }
+.ledger-live { font-family: var(--font-code); font-variant-numeric: tabular-nums; color: var(--accent-cyan); }
+.hero-compact .session-ledger { display: none !important; }
+@media (max-width: 960px) {
+  .hero-lead { grid-template-columns: 1fr; gap: 24px; align-items: start; }
+  .session-ledger { max-width: 420px; }
+}
+@media (max-width: 720px) { .session-ledger { display: none; } }
