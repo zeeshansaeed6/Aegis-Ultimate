@@ -1190,7 +1190,7 @@
         <div class="ai-card-header">
           <div class="ai-card-brand">
             <span class="ai-sparkle-icon">✨</span>
-            <h3>AI Overview</h3>
+            <h2>AI Overview</h2>
             <span class="ai-experimental-tag">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="11" height="11"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
               Generative AI is experimental
@@ -1337,7 +1337,7 @@
         <div class="ai-card-header">
           <div class="ai-card-brand">
             <span class="ai-sparkle-icon">✨</span>
-            <h3>AI Overview</h3>
+            <h2>AI Overview</h2>
             <span class="ai-experimental-tag">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="11" height="11"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
               Generative AI is experimental
@@ -5057,7 +5057,7 @@
 
     function renderPaletteResults() {
       if (filteredItems.length === 0) {
-        resultsContainer.innerHTML = '<div style="padding: 24px; text-align: center; color: #64748b; font-size: 0.9rem;">No matching commands found.</div>';
+        resultsContainer.innerHTML = '<div style="padding: 24px; text-align: center; color: var(--text-tertiary); font-size: 0.9rem;">No matching commands found.</div>';
         return;
       }
 
@@ -5067,12 +5067,12 @@
       filteredItems.forEach((item, index) => {
         if (item.category !== currentCat) {
           currentCat = item.category;
-          html += `<div class="cmd-palette-section-header">${escapeHtml(currentCat)}</div>`;
+          html += `<div class="cmd-palette-section-header" role="presentation">${escapeHtml(currentCat)}</div>`;
         }
 
         const isSelected = index === selectedIndex;
         html += `
-          <div class="cmd-palette-item ${isSelected ? 'selected' : ''}" data-idx="${index}">
+          <div class="cmd-palette-item ${isSelected ? 'selected' : ''}" data-idx="${index}" id="cmdPaletteOption${index}" role="option" aria-selected="${isSelected}">
             <div class="cmd-palette-item-left">
               <span class="cmd-palette-item-icon">${item.icon}</span>
               <div class="cmd-palette-item-text">
@@ -5086,6 +5086,11 @@
       });
 
       resultsContainer.innerHTML = html;
+      const paletteInput = document.getElementById('cmdPaletteInput');
+      if (paletteInput) {
+        if (selectedIndex >= 0 && filteredItems.length) paletteInput.setAttribute('aria-activedescendant', `cmdPaletteOption${selectedIndex}`);
+        else paletteInput.removeAttribute('aria-activedescendant');
+      }
 
       // Click listener
       resultsContainer.querySelectorAll('.cmd-palette-item').forEach(el => {
@@ -5253,7 +5258,7 @@
       <div class="bookmark-card">
         <div class="bookmark-header">
           <span class="bookmark-domain">${escapeHtml(b.domain || 'Web')}</span>
-          <span style="font-family: var(--font-mono); font-size: 0.72rem; color: #64748b;">${escapeHtml(b.date || '')}</span>
+          <span style="font-family: var(--font-mono); font-size: 0.72rem; color: var(--text-tertiary);">${escapeHtml(b.date || '')}</span>
         </div>
         <a href="${escapeHtml(b.url)}" target="_blank" rel="noopener noreferrer" class="bookmark-title" data-url="${escapeHtml(b.url)}">
           ${escapeHtml(b.title || b.url)}
@@ -5857,7 +5862,7 @@ ${itemsHtml}
     if (!extensionsInstalledList) return;
     if (list.length === 0) {
       extensionsInstalledList.innerHTML = `
-        <div style="padding: 20px; color: #64748b; font-size: 0.88rem; text-align: center; border: 1px dashed var(--border-subtle); border-radius: var(--radius-md);">
+        <div style="padding: 20px; color: var(--text-tertiary); font-size: 0.88rem; text-align: center; border: 1px dashed var(--border-subtle); border-radius: var(--radius-md);">
           No extensions loaded yet. Click "Load Unpacked Extension" or install from the catalog below.
         </div>
       `;
@@ -7640,10 +7645,107 @@ ${itemsHtml}
     }
   };
 
+  // Dialog focus management: every modal and drawer here opens by flipping style.display,
+  // so one observer handles them all. On open, focus moves inside (unless the panel already
+  // focused something itself); Tab cycles within the top-most open panel; on close, focus
+  // returns to whatever opened it so keyboard users don't land back at the top of the page.
+  const DIALOG_SELECTOR = '.modal-backdrop, .vault-drawer, .scratchpad-drawer';
+  const FOCUSABLE_SELECTOR = [
+    'a[href]', 'button:not([disabled])', 'input:not([disabled]):not([type="hidden"])',
+    'select:not([disabled])', 'textarea:not([disabled])', 'iframe', '[tabindex]:not([tabindex="-1"])'
+  ].join(',');
+  const PREFERRED_INITIAL_FOCUS = 'input:not([type="hidden"]):not([type="file"]):not([type="range"]):not([type="checkbox"]), textarea, select';
+
+  const openDialogStack = [];
+  const dialogOpeners = new WeakMap();
+  // Panels that focus their own field synchronously steal focus before the observer fires,
+  // so remember the last element focused outside any panel as the fallback opener.
+  let lastFocusOutsideDialogs = null;
+
+  const isShown = (el) => getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0;
+
+  const focusableWithin = (container) =>
+    [...container.querySelectorAll(FOCUSABLE_SELECTOR)].filter(isShown);
+
+  const focusInitialElement = (dialog) => {
+    if (dialog.contains(document.activeElement)) return;
+    const visible = focusableWithin(dialog);
+    const preferred = visible.find(el => el.matches(PREFERRED_INITIAL_FOCUS));
+    const target = preferred || visible[0];
+    if (target) target.focus({ preventScroll: true });
+  };
+
+  const handleDialogOpened = (dialog) => {
+    if (openDialogStack.includes(dialog)) return;
+    const active = document.activeElement;
+    const opener = active && active !== document.body && !dialog.contains(active) ? active : lastFocusOutsideDialogs;
+    if (opener) dialogOpeners.set(dialog, opener);
+    openDialogStack.push(dialog);
+    // Let the panel's own open handler run first; it may focus a specific field.
+    requestAnimationFrame(() => focusInitialElement(dialog));
+  };
+
+  const handleDialogClosed = (dialog) => {
+    const index = openDialogStack.indexOf(dialog);
+    if (index === -1) return;
+    openDialogStack.splice(index, 1);
+    const focusWasLost = document.activeElement === document.body || dialog.contains(document.activeElement);
+    const opener = dialogOpeners.get(dialog);
+    if (focusWasLost && opener && opener.isConnected && isShown(opener)) opener.focus({ preventScroll: true });
+  };
+
+  const syncDialogState = (dialog) => (isShown(dialog) ? handleDialogOpened(dialog) : handleDialogClosed(dialog));
+
+  const trapTabInTopDialog = (event) => {
+    if (event.key !== 'Tab' || openDialogStack.length === 0) return;
+    const dialog = openDialogStack[openDialogStack.length - 1];
+    const visible = focusableWithin(dialog);
+    if (visible.length === 0) return;
+    const first = visible[0];
+    const last = visible[visible.length - 1];
+    const focusOutside = !dialog.contains(document.activeElement);
+    if (event.shiftKey && (document.activeElement === first || focusOutside)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (document.activeElement === last || focusOutside)) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
+  // Start-page tool launcher forwards to the header button that already owns each tool.
+  const initHomeTools = () => {
+    document.querySelectorAll('.home-tool[data-opens]').forEach(tool => {
+      tool.addEventListener('click', () => document.getElementById(tool.dataset.opens)?.click());
+    });
+  };
+
+  const initDialogFocus = () => {
+    const dialogs = document.querySelectorAll(DIALOG_SELECTOR);
+    const observer = new MutationObserver(mutations => mutations.forEach(m => syncDialogState(m.target)));
+    dialogs.forEach(dialog => observer.observe(dialog, { attributes: true, attributeFilter: ['style', 'class'] }));
+    document.addEventListener('keydown', trapTabInTopDialog);
+    document.addEventListener('focusin', (event) => {
+      if (!event.target.closest(DIALOG_SELECTOR)) lastFocusOutsideDialogs = event.target;
+    });
+  };
+
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initScrollEdges);
   } else {
     initScrollEdges();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initDialogFocus);
+  } else {
+    initDialogFocus();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initHomeTools);
+  } else {
+    initHomeTools();
   }
 
 })();
