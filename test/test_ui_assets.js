@@ -6,6 +6,7 @@
  * 3. Lightbox zoom controls exist (the zoom handlers in app.js depend on them)
  * 4. Text colour tokens meet WCAG AA contrast (4.5:1) on every surface token
  * 5. Stylesheets load only from Google Fonts and no third-party scripts are loaded
+ * 6. No rule sets white text on the brass accent (2.2:1, unreadable)
  */
 
 const assert = require('assert');
@@ -90,6 +91,21 @@ function run() {
   for (const h of hosts) assert(allowed.has(h), `unexpected external stylesheet host ${h}`);
   assert(!/<script[^>]+src="https?:/.test(html), 'index.html must not load third-party scripts');
   console.log('   ✓ Only Google Fonts is loaded from outside; no third-party scripts.');
+
+  // Test 6
+  console.log('6. Checking for white text on the accent fill...');
+  const offenders = [];
+  for (const file of [['public', 'styles.css'], ['server', 'browserSearch.js'], ['server', 'browserProxy.js']]) {
+    const src = read(...file);
+    for (const m of src.matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
+      const body = m[2];
+      const onAccent = /background(?:-color)?:\s*(?:#d2a85a|var\(--accent-emerald\)|linear-gradient\([^)]*(?:#d2a85a|accent-emerald))/.test(body);
+      const whiteText = /(?<![-\w])color:\s*(?:#fff\b|#ffffff|white)/.test(body);
+      if (onAccent && whiteText) offenders.push(`${file.join('/')}: ${m[1].trim().split('\n').pop().trim()}`);
+    }
+  }
+  assert.deepStrictEqual(offenders, [], `white text on the accent fill: ${offenders.join('; ')}`);
+  console.log('   ✓ No white-on-brass rules.');
 
   console.log('\n🎉 ALL UI SHELL INTEGRITY TESTS PASSED!\n');
 }

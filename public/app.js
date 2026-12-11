@@ -6420,7 +6420,7 @@ ${itemsHtml}
         shieldsMasterSwitch.classList.toggle('active', browserState.shields.active);
         if (shieldsStatusBadge) {
           shieldsStatusBadge.textContent = browserState.shields.active ? 'SHIELDS ACTIVE' : 'SHIELDS DISABLED';
-          shieldsStatusBadge.style.color = browserState.shields.active ? '#d2a85a' : '#ef4444';
+          shieldsStatusBadge.style.color = browserState.shields.active ? '#86b9b1' : '#ef4444';
         }
         showToast(browserState.shields.active ? 'Brave Shields UP for this site' : 'Shields DOWN: Protections disabled');
       });

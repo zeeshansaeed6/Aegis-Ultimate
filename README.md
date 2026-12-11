@@ -17,7 +17,7 @@ Meta-search, a local document index, cited AI answers and an isolated multi-tab 
 [![Runtime: Node.js](https://img.shields.io/badge/Node.js-v18%2B%20%7C%20v20%2B-22c55e.svg?style=for-the-badge&logo=node.js)](https://nodejs.org)
 [![Desktop: Electron](https://img.shields.io/badge/Desktop-Electron%20v44-47848F.svg?style=for-the-badge&logo=electron)](https://electronjs.org)
 [![Telemetry: 0% RAM Only](https://img.shields.io/badge/Telemetry-0%25%20Volatile%20RAM-86b9b1.svg?style=for-the-badge)](#-zero-telemetry-privacy-guarantees)
-[![Test Suite: 10/10 Passing](https://img.shields.io/badge/Tests-87%2F87%20Passing%20(100%25)-d2a85a.svg?style=for-the-badge)](#-automated-test-suite--quality-assurance)
+[![Test Suite: 11/11 Passing](https://img.shields.io/badge/Tests-93%2F93%20Passing%20(100%25)-d2a85a.svg?style=for-the-badge)](#-automated-test-suite--quality-assurance)
 
 <br/>
 
@@ -406,13 +406,13 @@ If you wish to use generative LLM summaries:
 
 ## 🧪 Automated Test Suite & Quality Assurance
 
-Aegis includes 10 automated test suites verifying every layer of the application:
+Aegis includes 11 automated test suites verifying every layer of the application:
 
 ```bash
 npm test
 ```
 
-### Verified Test Breakdown (87/87 Tests Passing — 100% Success Rate):
+### Verified Test Breakdown (93/93 Tests Passing — 100% Success Rate):
 - ✅ **Core Engine Suite** (`test_engine.js`): 27/27 passed (Instant tools, calculators, units, hashers, lenses).
 - ✅ **HTTP Integration Suite** (`test_http.js`): 12/12 passed (Server routes, headers, OpenSearch, privacy endpoints).
 - ✅ **Native Inverted Index Suite** (`test_native_engine.js`): 6/6 passed (BM25 scoring, field boosting, link authority graph).
@@ -423,6 +423,7 @@ npm test
 - ✅ **Flagship Super-Browser Suite** (`test_flagship_suite.js`): 5/5 passed (Deep research vectors, AES-256-GCM, Arc workspaces).
 - ✅ **Split View & AI Summarizer Suite** (`test_split_and_summarizer.js`): 7/7 passed (Split-pane layout, page summarizer, NLP fallback).
 - ✅ **Time Machine & Web Highlighter Suite** (`test_time_machine_and_highlighter.js`): 6/6 passed (Wayback snapshots, archive fallbacks, annotations, global shortcut).
+- ✅ **UI Shell Integrity Suite** (`test_ui_assets.js`): 6/6 passed (element ids used by `app.js`, theme wiring, lightbox zoom controls, WCAG AA text contrast, external resources, text on the accent fill).
 
 ---
 
@@ -577,7 +578,8 @@ Aegis-Ultimate/
     ├── test_images_and_auth.js            # Image proxy & OAuth login tests
     ├── test_flagship_suite.js             # Deep research & AES-256-GCM tests
     ├── test_split_and_summarizer.js       # Split-screen & AI page summarizer tests
-    └── test_time_machine_and_highlighter.js # Wayback lookup & highlighter tests
+    ├── test_time_machine_and_highlighter.js # Wayback lookup & highlighter tests
+    └── test_ui_assets.js                  # UI shell ids, theme wiring & contrast tests
 ```
 
 ---
