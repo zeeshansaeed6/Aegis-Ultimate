@@ -156,7 +156,7 @@ code, pre, kbd, samp, textarea.code, .shortcut-key, .cmd-palette-hotkey-btn,
 }
 @media (max-width: 720px) {
   .header-container { padding: 0 16px; }
-  .brand-tag, .hud-stat { display: none; }
+  .brand-tag { display: none; }
 }
 
 /* ==========================================================================
@@ -390,8 +390,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent-emerald);
 }
 .btn-primary:hover, .btn-accent:hover { background: #dfb766; filter: none; transform: none; }
 
-/* Strip decorative gradient fills left over from the old theme */
-[class*="gradient"]:not(.gradient-text) { background-image: none; }
+/* Headline accent text no longer uses a gradient */
 .gradient-text { background: none; -webkit-text-fill-color: currentColor; }
 
 /* Footer */
@@ -463,8 +462,33 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent-emerald);
 .start-subtitle { max-width: 52ch; margin-left: 0; margin-right: auto; text-wrap: pretty; }
 
 @media (max-width: 720px) {
-  #btnShortcuts, #btnInstallPwa, .privacy-hud-pill { display: none !important; }
-  .header-actions { gap: 0; }
+  /* Keep Privacy lab and Install reachable on phones: the action row scrolls instead of hiding controls */
+  #btnShortcuts { display: none !important; }
+  .header-container { gap: 8px; }
+  .header-actions { gap: 0; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+  .header-actions::-webkit-scrollbar { display: none; }
+  .header-actions > * { flex-shrink: 0; }
+  .privacy-hud-pill { display: flex; margin-right: 2px; padding: 6px 8px; }
+  .privacy-hud-pill .hud-label { display: none; }
   .footer-sep { display: none; }
   .footer-inner { flex-direction: column; gap: 4px; }
+}
+
+/* Emoji in panels and palettes: mute the colour */
+.cmd-item-icon, .cmd-icon, .privacy-lab-icon, .lab-icon, .feature-icon, .privacy-card-icon,
+[class*="cmd-"] [class*="icon"], [class*="lab-"] [class*="icon"] {
+  filter: grayscale(1) brightness(1.15); opacity: .85;
+}
+
+/* Results stack: in column mode the main column must fill the width, not shrink-wrap its widest child */
+@media (max-width: 1080px) {
+  .results-layout-wrapper { align-items: stretch; }
+}
+.filter-group { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+
+@media (max-width: 720px) {
+  /* One scrolling row per filter group instead of four wrapped blocks */
+  .filter-group { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .filter-group::-webkit-scrollbar { display: none; }
+  .filter-group > * { flex-shrink: 0; }
 }

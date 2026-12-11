@@ -5926,17 +5926,19 @@ ${itemsHtml}
   // ==========================================================================
   function initMediaEnhancements() {
     let currentLightboxZoom = 1;
+    // The image is the source of truth, so zoom resets cleanly whenever a new image opens.
+    const readLightboxZoom = () => parseFloat((lightboxImage.style.transform.match(/scale\(([\d.]+)\)/) || [])[1]) || 1;
 
     if (btnZoomInLightbox && lightboxImage) {
       btnZoomInLightbox.addEventListener('click', () => {
-        currentLightboxZoom = Math.min(currentLightboxZoom + 0.3, 3);
+        currentLightboxZoom = Math.min(readLightboxZoom() + 0.3, 3);
         lightboxImage.style.transform = `scale(${currentLightboxZoom})`;
       });
     }
 
     if (btnZoomOutLightbox && lightboxImage) {
       btnZoomOutLightbox.addEventListener('click', () => {
-        currentLightboxZoom = Math.max(currentLightboxZoom - 0.3, 0.5);
+        currentLightboxZoom = Math.max(readLightboxZoom() - 0.3, 0.5);
         lightboxImage.style.transform = `scale(${currentLightboxZoom})`;
       });
     }
@@ -6418,7 +6420,7 @@ ${itemsHtml}
         shieldsMasterSwitch.classList.toggle('active', browserState.shields.active);
         if (shieldsStatusBadge) {
           shieldsStatusBadge.textContent = browserState.shields.active ? 'SHIELDS ACTIVE' : 'SHIELDS DISABLED';
-          shieldsStatusBadge.style.color = browserState.shields.active ? '#d2a85a' : '#ef4444';
+          shieldsStatusBadge.style.color = browserState.shields.active ? '#86b9b1' : '#ef4444';
         }
         showToast(browserState.shields.active ? 'Brave Shields UP for this site' : 'Shields DOWN: Protections disabled');
       });

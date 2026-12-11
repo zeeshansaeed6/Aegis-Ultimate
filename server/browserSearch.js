@@ -729,7 +729,7 @@ async function handleBrowserSearch(req, res) {
     .theater-action-btn.primary {
       background: #d2a85a;
       border-color: #d2a85a;
-      color: #ffffff;
+      color: #1b1507;
       font-weight: 600;
     }
     .theater-action-btn.primary:hover {
