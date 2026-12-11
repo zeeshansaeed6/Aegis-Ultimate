@@ -2631,6 +2631,8 @@
 
   function updateHudDisplay() {
     hudTrackersCount.textContent = `${state.metrics.trackersBlocked.toLocaleString()} blocked`;
+    const ledgerTrackers = document.getElementById('ledgerTrackers');
+    if (ledgerTrackers) ledgerTrackers.textContent = state.metrics.trackersBlocked.toLocaleString();
   }
 
   function updateAiToggleButton() {
