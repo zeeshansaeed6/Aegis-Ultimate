@@ -648,3 +648,15 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent-emerald);
   .session-ledger { max-width: 420px; }
 }
 @media (max-width: 720px) { .session-ledger { display: none; } }
+
+/* Search error state */
+.search-error-box p { max-width: 46ch; margin-inline: auto; }
+.search-error-box .btn-retry-search { margin-top: 16px; }
+
+/* Scratchpad preview: links, quotes and lists in the palette */
+.scratchpad-preview-body a { color: var(--text-highlight); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.scratchpad-preview-body a:hover { color: var(--accent-emerald); }
+.scratchpad-preview-body blockquote { margin: 6px 0; padding: 2px 0 2px 14px; border-left: 2px solid var(--accent-emerald); color: var(--text-secondary); }
+.scratchpad-preview-body ul { margin: 6px 0; padding-left: 20px; }
+.scratchpad-preview-body h3 { font-size: 1.05rem; margin: 10px 0 4px; }
+.scratchpad-preview-body code { font-family: var(--font-code); font-size: .9em; padding: 1px 5px; border-radius: var(--radius-sm); background: var(--bg-surface-elevated); }
