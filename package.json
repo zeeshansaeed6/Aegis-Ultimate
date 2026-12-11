@@ -8,7 +8,7 @@
     "app": "electron electron/main.js",
     "server": "node server/server.js",
     "dev": "node --watch server/server.js",
-    "test": "node test/test_engine.js && node test/test_http.js && node test/test_native_engine.js && node test/test_browser_proxy.js && node test/test_google_parity.js && node test/test_links_navigation.js && node test/test_images_and_auth.js && node test/test_flagship_suite.js && node test/test_split_and_summarizer.js && node test/test_time_machine_and_highlighter.js"
+    "test": "node test/test_engine.js && node test/test_http.js && node test/test_native_engine.js && node test/test_browser_proxy.js && node test/test_google_parity.js && node test/test_links_navigation.js && node test/test_images_and_auth.js && node test/test_flagship_suite.js && node test/test_split_and_summarizer.js && node test/test_time_machine_and_highlighter.js && node test/test_ui_assets.js"
   },
   "keywords": [
     "search",

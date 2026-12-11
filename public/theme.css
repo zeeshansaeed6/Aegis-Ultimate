@@ -474,3 +474,16 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent-emerald);
 [class*="cmd-"] [class*="icon"], [class*="lab-"] [class*="icon"] {
   filter: grayscale(1) brightness(1.15); opacity: .85;
 }
+
+/* Results stack: in column mode the main column must fill the width, not shrink-wrap its widest child */
+@media (max-width: 1080px) {
+  .results-layout-wrapper { align-items: stretch; }
+}
+.filter-group { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+
+@media (max-width: 720px) {
+  /* One scrolling row per filter group instead of four wrapped blocks */
+  .filter-group { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .filter-group::-webkit-scrollbar { display: none; }
+  .filter-group > * { flex-shrink: 0; }
+}

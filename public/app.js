@@ -5926,17 +5926,19 @@ ${itemsHtml}
   // ==========================================================================
   function initMediaEnhancements() {
     let currentLightboxZoom = 1;
+    // The image is the source of truth, so zoom resets cleanly whenever a new image opens.
+    const readLightboxZoom = () => parseFloat((lightboxImage.style.transform.match(/scale\(([\d.]+)\)/) || [])[1]) || 1;
 
     if (btnZoomInLightbox && lightboxImage) {
       btnZoomInLightbox.addEventListener('click', () => {
-        currentLightboxZoom = Math.min(currentLightboxZoom + 0.3, 3);
+        currentLightboxZoom = Math.min(readLightboxZoom() + 0.3, 3);
         lightboxImage.style.transform = `scale(${currentLightboxZoom})`;
       });
     }
 
     if (btnZoomOutLightbox && lightboxImage) {
       btnZoomOutLightbox.addEventListener('click', () => {
-        currentLightboxZoom = Math.max(currentLightboxZoom - 0.3, 0.5);
+        currentLightboxZoom = Math.max(readLightboxZoom() - 0.3, 0.5);
         lightboxImage.style.transform = `scale(${currentLightboxZoom})`;
       });
     }
