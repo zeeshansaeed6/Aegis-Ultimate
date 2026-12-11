@@ -26,7 +26,7 @@
   /* Typography Colors */
   --text-primary: #f8fafc;
   --text-secondary: #94a3b8;
-  --text-tertiary: #64748b;
+  --text-tertiary: var(--text-tertiary);
   --text-highlight: #e6c88a;
   --text-link: #9cc6d0;
 
@@ -1789,7 +1789,7 @@ body {
   100% { transform: scale(1) rotate(-5deg); }
 }
 
-.ai-card-brand h3 {
+.ai-card-brand h3, .ai-card-brand h2 {
   font-family: var(--font-heading);
   font-size: 1.22rem;
   font-weight: 700;
@@ -3710,7 +3710,7 @@ body {
 }
 
 .log-time {
-  color: #065f46;
+  color: #4d9b7f;
   flex-shrink: 0;
 }
 
@@ -4851,7 +4851,7 @@ body.browser-split-mode .main-content {
 }
 
 .cmd-palette-input::placeholder {
-  color: #64748b;
+  color: var(--text-tertiary);
   font-size: 1rem;
 }
 
@@ -4883,7 +4883,7 @@ body.browser-split-mode .main-content {
   font-size: 0.68rem;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: #64748b;
+  color: var(--text-tertiary);
   padding: 10px 12px 6px;
   font-weight: 600;
 }
@@ -4932,7 +4932,7 @@ body.browser-split-mode .main-content {
 
 .cmd-palette-item-desc {
   font-size: 0.76rem;
-  color: #64748b;
+  color: var(--text-tertiary);
 }
 
 .cmd-palette-item-badge {
@@ -4971,7 +4971,7 @@ body.browser-split-mode .main-content {
   border-top: 1px solid rgba(255, 255, 255, 0.06);
   background: rgba(17, 20, 22, 0.7);
   font-size: 0.74rem;
-  color: #64748b;
+  color: var(--text-tertiary);
 }
 
 .cmd-palette-hints {

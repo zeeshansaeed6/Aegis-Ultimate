@@ -6,6 +6,7 @@
 const express = require('express');
 const path = require('path');
 const cors = require('cors');
+const compression = require('compression');
 
 const { aggregateSearch } = require('./metaSearch');
 const { vaultEngine } = require('./localIndex');
@@ -37,6 +38,10 @@ app.use((req, res, next) => {
   next();
 });
 
+app.use(compression({
+  // Proxied pages and streams are relayed byte-for-byte; only compress what this server renders itself.
+  filter: (req, res) => !req.path.startsWith('/api/browser/') && compression.filter(req, res)
+}));
 app.use(cors());
 // Raw stream buffer for browser proxy & fetch bridges (preserves untouched byte-exact bodies, form data, protobufs, JSON)
 app.use(['/api/browser/fetch', '/api/browser/proxy'], express.raw({ type: '*/*', limit: '50mb' }));
@@ -64,8 +69,12 @@ app.get('/opensearch.xml', (req, res) => {
   res.send(xml);
 });
 
-// Serve static frontend assets
-app.use(express.static(path.join(__dirname, '..', 'public')));
+// Serve static frontend assets. The app shell holds no user data, so browsers may keep a copy
+// and revalidate it by ETag (a cheap 304) instead of re-downloading ~500 KB on every visit.
+// API responses keep the global no-store header set above.
+app.use(express.static(path.join(__dirname, '..', 'public'), {
+  setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache')
+}));
 
 /**
  * Primary Search Endpoint

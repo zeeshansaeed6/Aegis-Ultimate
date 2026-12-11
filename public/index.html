@@ -57,14 +57,14 @@
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="theme.css">
   <link rel="icon" type="image/png" href="/favicon.png">
-  <link rel="apple-touch-icon" href="/app-icon.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 </head>
 <body class="theme-dark">
   <!-- Desktop App Native Titlebar (Visible when running in Electron desktop mode) -->
   <div class="desktop-titlebar" id="desktopTitlebar" style="display: none;">
     <div class="desktop-titlebar-drag">
       <div class="desktop-titlebar-brand">
-        <img src="/app-icon.png" class="desktop-titlebar-icon" alt="" width="16" height="16">
+        <img src="/icons/logo-96.png" class="desktop-titlebar-icon" alt="" width="16" height="16">
         <span class="desktop-brand-title">Aegis</span>
       </div>
     </div>
@@ -91,7 +91,7 @@
       <div class="brand-group" id="brandGroup">
         <a href="/" class="brand-link" id="brandLogo" aria-label="Aegis Search Home">
           <div class="brand-shield-icon">
-            <img src="/app-icon.png" class="brand-logo-img" alt="Aegis Ultimate Logo">
+            <img src="/icons/logo-96.png" class="brand-logo-img" alt="Aegis Ultimate Logo" width="36" height="36" decoding="async">
           </div>
           <div class="brand-text">
             <span class="brand-name">Aegis</span>
@@ -368,6 +368,30 @@
           <button type="button" class="bang-chip" data-bang="sha256: secret"><strong>sha256:</strong> Hash</button>
           <button type="button" class="bang-chip" data-bang="password 20"><strong>pw:</strong> Pass</button>
         </div>
+
+        <!-- Tool launcher: the four built-in tools, one click from the start page -->
+        <nav class="home-tools" id="homeTools" aria-label="Built-in tools">
+          <button type="button" class="home-tool" data-opens="btnBrowserToggle">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="3"/><line x1="2" y1="9" x2="22" y2="9"/></svg>
+            <span class="home-tool-title">Private browser</span>
+            <span class="home-tool-desc">Tabs through a sanitising proxy. Burn a tab and its cookies are gone.</span>
+          </button>
+          <button type="button" class="home-tool" data-opens="btnVaultToggle">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            <span class="home-tool-title">Document vault</span>
+            <span class="home-tool-desc">Index your notes and folders locally, then search them with <code>!doc</code>.</span>
+          </button>
+          <button type="button" class="home-tool" data-opens="btnCrawlerStudioToggle">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/><path d="M3 12h18"/><circle cx="12" cy="12" r="4"/></svg>
+            <span class="home-tool-title">Web crawler</span>
+            <span class="home-tool-desc">Crawl a docs site into your own offline index. No outside engine involved.</span>
+          </button>
+          <button type="button" class="home-tool" data-opens="btnPrivacyLabToggle">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
+            <span class="home-tool-title">Privacy lab</span>
+            <span class="home-tool-desc">Check what this browser leaks: WebRTC, canvas and audio fingerprints.</span>
+          </button>
+        </nav>
       </div>
     </section>
 
@@ -2029,11 +2053,11 @@
         <svg class="cmd-palette-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
           <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
         </svg>
-        <input type="text" id="cmdPaletteInput" class="cmd-palette-input" placeholder="Type a command, search bangs, or jump to a tool (e.g. browser, pw, !gh)..." autocomplete="off" spellcheck="false">
+        <input type="text" id="cmdPaletteInput" class="cmd-palette-input" role="combobox" aria-expanded="true" aria-controls="cmdPaletteResults" aria-autocomplete="list" aria-label="Search commands" placeholder="Type a command, search bangs, or jump to a tool (e.g. browser, pw, !gh)..." autocomplete="off" spellcheck="false">
         <button type="button" class="cmd-palette-esc-badge" id="btnCmdPaletteClose" title="Close (Esc)">ESC</button>
       </div>
 
-      <div class="cmd-palette-results" id="cmdPaletteResults" role="listbox">
+      <div class="cmd-palette-results" id="cmdPaletteResults" role="listbox" aria-label="Commands and tools">
         <!-- Dynamically rendered items with category headers -->
       </div>
 
