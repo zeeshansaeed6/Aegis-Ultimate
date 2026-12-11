@@ -1262,7 +1262,7 @@
         let itemContent = trimmed.replace(/^[-•*]\s+/, '');
         itemContent = escapeHtml(itemContent)
           .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-          .replace(/\[(\d+)\]/g, '<a href="#result-$1" class="citation-pill" data-target-id="$1">$1</a>');
+          .replace(/\s*\[(\d+)\]/g, '<a href="#result-$1" class="citation-pill" data-target-id="$1">$1</a>');
         html += `<li>${itemContent}</li>`;
         continue;
       }
@@ -1274,7 +1274,7 @@
 
       let pContent = escapeHtml(trimmed)
         .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-        .replace(/\[(\d+)\]/g, '<a href="#result-$1" class="citation-pill" data-target-id="$1">$1</a>');
+        .replace(/\s*\[(\d+)\]/g, '<a href="#result-$1" class="citation-pill" data-target-id="$1">$1</a>');
       html += `<p>${pContent}</p>`;
     }
 
@@ -2682,7 +2682,9 @@
 
   function updateActiveCategoryTab(cat) {
     document.querySelectorAll('.category-tab').forEach(tab => {
-      tab.classList.toggle('active', tab.dataset.category === cat);
+      const isActive = tab.dataset.category === cat;
+      tab.classList.toggle('active', isActive);
+      if (isActive) tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     });
   }
 
@@ -7612,6 +7614,36 @@ ${itemsHtml}
         showToast('Aegis Spotlight: Search focused');
       }
     }
+  }
+
+
+  // Horizontal scrollers (category tabs, filter rows) fade at the edge that still has content,
+  // so a clipped tab reads as "scroll for more" rather than a layout bug.
+  const SCROLL_EDGE_SELECTOR = '.categories-bar, .filter-group';
+  const SCROLL_EDGE_TOLERANCE_PX = 2;
+
+  const updateScrollEdges = (el) => {
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    el.classList.toggle('has-more-start', el.scrollLeft > SCROLL_EDGE_TOLERANCE_PX);
+    el.classList.toggle('has-more-end', maxScroll - el.scrollLeft > SCROLL_EDGE_TOLERANCE_PX);
+  };
+
+  const initScrollEdges = () => {
+    const scrollers = document.querySelectorAll(SCROLL_EDGE_SELECTOR);
+    scrollers.forEach(el => {
+      el.addEventListener('scroll', () => updateScrollEdges(el), { passive: true });
+      updateScrollEdges(el);
+    });
+    if ('ResizeObserver' in window) {
+      const observer = new ResizeObserver(entries => entries.forEach(entry => updateScrollEdges(entry.target)));
+      scrollers.forEach(el => observer.observe(el));
+    }
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initScrollEdges);
+  } else {
+    initScrollEdges();
   }
 
 })();

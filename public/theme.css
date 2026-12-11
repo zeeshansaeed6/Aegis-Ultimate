@@ -492,3 +492,95 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent-emerald);
   .filter-group::-webkit-scrollbar { display: none; }
   .filter-group > * { flex-shrink: 0; }
 }
+
+/* Result card actions: wrap on narrow screens instead of running off the card; keep tap targets comfortable */
+.result-actions-toolbar { flex-wrap: wrap; row-gap: 8px; min-width: 0; }
+.btn-action-pill { white-space: nowrap; }
+@media (max-width: 720px) {
+  .btn-action-pill { min-height: 36px; padding-inline: 10px; }
+}
+
+/* Result header: badges stay on one line each and the group wraps as a whole */
+.result-source-group { flex-wrap: wrap; row-gap: 6px; min-width: 0; }
+.result-badge-privacy, .result-badge-vault, .btn-mute-domain { white-space: nowrap; }
+.result-domain { overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .result-header-row { flex-wrap: wrap; row-gap: 6px; }
+}
+
+/* Scratchpad: palette title, header that wraps, full-width sheet on phones with the close button pinned */
+.scratchpad-title-group { color: var(--text-primary); min-width: 0; }
+.scratchpad-title-group svg { color: var(--accent-emerald); flex-shrink: 0; }
+.scratchpad-header { gap: 12px; flex-wrap: wrap; }
+.scratchpad-actions-top { flex-wrap: wrap; justify-content: flex-end; }
+.vault-drawer, .scratchpad-drawer, .page-summary-drawer { height: 100dvh; }
+@media (max-width: 720px) {
+  .scratchpad-drawer { width: 100vw; max-width: 100vw; border-left: 0; }
+  .scratchpad-header { position: relative; padding: 14px 56px 14px 16px; }
+  .scratchpad-title-group h2 { font-size: 1.05rem; white-space: nowrap; }
+  .scratchpad-actions-top { justify-content: flex-start; width: 100%; }
+  #btnCloseScratchpad { position: absolute; top: 10px; right: 10px; }
+}
+
+/* Modals taller than the screen scroll instead of losing their header off the top */
+.modal-backdrop { overflow-y: auto; align-items: safe center; }
+.privacy-lab-card { display: flex; flex-direction: column; max-height: calc(100dvh - 48px); }
+.privacy-lab-body { overflow-y: auto; min-height: 0; }
+@media (max-width: 720px) {
+  .modal-backdrop { padding: 12px; }
+  .privacy-lab-card { max-height: calc(100dvh - 24px); }
+  .privacy-lab-header { padding: 14px 16px; gap: 12px; }
+  .privacy-lab-brand h2 { font-size: 1.05rem; }
+  .privacy-lab-body { padding: 16px; }
+  .lab-score-banner { flex-direction: column; align-items: flex-start; text-align: left; gap: 16px; padding: 18px; }
+  .lab-diagnostics-grid { grid-template-columns: 1fr; gap: 12px; }
+}
+
+/* Phones: keyboard hints are noise without a keyboard; give the crawler studio the full screen */
+@media (max-width: 720px), (pointer: coarse) {
+  .cmd-palette-item-badge, .cmd-palette-footer { display: none; }
+}
+@media (max-width: 720px) {
+  .cmd-palette-input { font-size: 16px; }
+  .crawler-studio-card { width: 100%; max-height: calc(100dvh - 24px); }
+  .crawler-studio-header { padding: 14px 16px; gap: 12px; }
+  .crawler-title-row { flex-wrap: wrap; row-gap: 6px; }
+  .crawler-title-row h2 { font-size: 1.1rem; line-height: 1.25; }
+  .crawler-title-row .badge-tag { display: none; }
+  .crawler-subtitle { font-size: .85rem; }
+  .crawler-hud-strip { padding: 10px 16px; scrollbar-width: none; }
+  .crawler-hud-item { flex-shrink: 0; }
+  .crawler-tabs-nav { flex-wrap: wrap; row-gap: 8px; }
+  .crawler-terminal-controls { margin-left: auto; }
+}
+.crawler-terminal-feed { word-break: normal; overflow-wrap: anywhere; }
+.crawler-terminal-feed .log-line { word-break: normal; overflow-wrap: anywhere; }
+.crawler-terminal-feed .log-line > :first-child { flex-shrink: 0; }
+
+/* Results meta on phones: count on its own line, then the export button and privacy note side by side */
+@media (max-width: 720px) {
+  .results-meta-row { flex-direction: column; align-items: flex-start; gap: 10px; }
+  .results-meta-actions { width: 100%; flex-wrap: wrap; gap: 10px; justify-content: space-between; }
+}
+
+/* AI overview header on phones: title stays on one line, tags and actions wrap underneath */
+.ai-card-header, .ai-card-brand { flex-wrap: wrap; row-gap: 8px; }
+.ai-card-brand h3, .ai-card-brand h2 { white-space: nowrap; }
+.ai-experimental-tag, .ai-model-tag { white-space: nowrap; }
+@media (max-width: 720px) {
+  .ai-card-header { align-items: flex-start; }
+}
+
+/* Edge fades on horizontal scrollers (toggled by app.js) */
+.categories-bar, .filter-group { scrollbar-width: none; }
+.categories-bar::-webkit-scrollbar { display: none; }
+.has-more-end { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent); }
+.has-more-start { -webkit-mask-image: linear-gradient(90deg, transparent, #000 48px); mask-image: linear-gradient(90deg, transparent, #000 48px); }
+.has-more-start.has-more-end { -webkit-mask-image: linear-gradient(90deg, transparent, #000 48px, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(90deg, transparent, #000 48px, #000 calc(100% - 48px), transparent); }
+
+/* AI overview details: citations hug their sentence, chips read left-to-right, send button on the brass accent */
+.citation-pill { margin: 0 1px 0 3px; vertical-align: super; font-size: .68rem; }
+.ai-followup-chip { text-align: left; border-radius: var(--radius-lg); line-height: 1.35; }
+.ai-btn-send-followup { background: var(--accent-emerald); color: var(--ink-on-accent); }
+.ai-btn-send-followup:hover { background: var(--text-highlight); }
+.ai-btn-send-followup svg { stroke: currentColor; }
