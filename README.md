@@ -3,7 +3,7 @@
 # Aegis Ultimate
 ### A private search engine and sandboxed browser that keeps no history
 
-Meta-search, a local document index, cited AI answers and an isolated multi-tab browser. Everything runs on your machine and nothing is written to disk.
+Meta-search, a local document index, cited AI answers and an isolated multi-tab browser. Everything runs on your machine, and your queries and browsing history are never written to disk.
 
 **Engineered by [Zeeshan Saeed](https://github.com/zeeshansaeed6)**
 
@@ -71,14 +71,14 @@ The home screen is one large query field. Results are a plain list with no ads, 
 </p>
 
 ### Command palette
-Press `Ctrl+K` to jump to any tool, run a bang, or open a panel without leaving the keyboard.
+Press `Ctrl+K` to open a tool or run a bang shortcut from the keyboard.
 
 <p align="center">
   <img src="docs/screenshots/command-palette.png" alt="Command palette listing the browser, crawler, vault, bookmarks and scratchpad" width="900"/>
 </p>
 
 ### Sandboxed browser
-Tabs open in an isolated runtime with trackers and beacons stripped. Tabs are grouped into workspaces, and each tab can be burned in one click.
+Pages open in an isolated runtime with trackers and beacons stripped. Tabs are grouped into workspaces, and one click burns a tab.
 
 <p align="center">
   <img src="docs/screenshots/browser.png" alt="Private browser with workspace tabs, toolbar and a start page of quick links" width="900"/>
@@ -606,16 +606,20 @@ The interface was redesigned around a few fixed rules so new panels stay consist
 
 | Element | Choice |
 | :--- | :--- |
-| **Surfaces** | Graphite (`#0f1114` page, `#151819` panels) with 1px hairline borders. No glow, blur or gradient fills. |
-| **Accent** | One brass (`#d2a85a`) for the primary action and the current selection. |
-| **Protected state** | A muted teal (`#86b9b1`) used only for "verified" or "protected" indicators. |
-| **Type** | Bricolage Grotesque for headlines, Instrument Sans for text, JetBrains Mono only for code, keys and the query field. |
-| **Results** | An open list separated by hairlines, not a stack of cards. Titles are underlined links. |
-| **Motion** | One fade-and-rise on the home screen at load. Other motion only responds to a click. `prefers-reduced-motion` is respected. |
+| Surfaces | Graphite (`#0f1114` page, `#151819` panels) with 1px hairline borders. No glow, blur or gradient fills. |
+| Accent | One brass (`#d2a85a`) for the primary action and the current selection. |
+| Protected state | A muted teal (`#86b9b1`) used only for "verified" or "protected" indicators. |
+| Type | Bricolage Grotesque for headlines, Instrument Sans for text, JetBrains Mono only for code, keys and the query field. |
+| Results | An open list separated by hairlines. Titles are underlined links. |
+| Motion | One fade-and-rise on the home screen at load. Other motion only responds to a click. `prefers-reduced-motion` is respected. |
 
-**Where to change it.** Colours, radii and fonts are CSS variables at the top of [`public/theme.css`](public/theme.css). That file loads after `public/styles.css` and overrides it, so you can restyle the app without touching the component rules. The service worker caches both files, so bump `CACHE_NAME` in `public/sw.js` after changing either one.
+### Changing the theme
 
-**Regenerating the screenshots.** Start the server with `PORT=3939 npm run server`, then capture the views with Playwright at 1360×820 and compress them into `docs/screenshots/`.
+Colours, radii and fonts are CSS variables at the top of [`public/theme.css`](public/theme.css). That file loads after `public/styles.css` and overrides it, so you can restyle the app without touching the component rules. The service worker caches both files, so bump `CACHE_NAME` in `public/sw.js` after changing either one.
+
+### Regenerating the screenshots
+
+Start the server with `PORT=3939 npm run server`, then capture the views with Playwright at 1360×820 and compress them into `docs/screenshots/`.
 
 ---
 
