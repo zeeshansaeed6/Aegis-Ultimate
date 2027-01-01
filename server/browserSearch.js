@@ -11,6 +11,7 @@ const { vaultEngine } = require('./localIndex');
 const { spamFilter } = require('./spamFilter');
 const { searchImages, searchVideos } = require('./mediaSearch');
 const { searchAhmiaOnion } = require('./torProxy');
+const qrCode = require('../public/qr.js');
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -21,6 +22,80 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;');
 }
+
+const answerValue = (value, detail) => `
+        <div class="ia-calc-val">${escapeHtml(value)}</div>
+        <div class="ia-calc-expr">${escapeHtml(detail)}</div>`;
+const answerNote = (text) => `
+        <p class="ia-desc">${escapeHtml(text)}</p>`;
+const answerCode = (title, code, note) => `
+        <div class="ia-title">${escapeHtml(title)}</div>
+        <pre class="ia-code"><code>${escapeHtml(code)}</code></pre>${note ? answerNote(note) : ''}`;
+
+// The body of the answer card for each type resolveInstantAnswer can return.
+const ANSWER_BODIES = {
+  calculator: (a) => answerValue(a.result, a.expression),
+  unit_conversion: (a) => answerValue(a.result, a.from),
+  // The rates are constants in instantAnswers.js, so the card must not read as today's rate.
+  currency: (a) => answerValue(a.result, `${a.fromAmount} ${a.fromCurrency}`)
+    + answerNote(`Uses a fixed rate stored in Aegis (${a.rate}), not today's rate.`),
+  weather: (a) => answerValue(`${a.tempC} °C`, `${a.city}, ${a.condition}`)
+    + answerNote(`${a.tempF} °F, humidity ${a.humidity}, wind ${a.wind}. These are typical figures stored in Aegis, not today's weather.`),
+  world_clock: (a) => answerValue(a.time, `${a.title}, ${a.date}`),
+  dictionary: (a) => `
+        <div class="ia-title">${escapeHtml(a.word)}</div>
+        <div class="ia-calc-expr">${escapeHtml([a.phonetic, a.partOfSpeech].filter(Boolean).join(' '))}</div>`
+    + (a.definitions || []).map((d) => answerNote(d.definition) + (d.example ? answerNote(`Example: ${d.example}`) : '')).join('')
+    + (a.synonyms && a.synonyms.length ? answerNote(`Similar: ${a.synonyms.join(', ')}`) : ''),
+  cheatsheet: (a) => answerCode(a.title, a.code, a.description),
+  crypto_tool: (a) => answerCode(a.title, a.result),
+  url_codec_tool: (a) => answerCode(a.action, a.result),
+  password_tool: (a) => answerCode(a.title, a.password, `${parseInt(a.entropy, 10)} bits of randomness. Made by your Aegis server and not stored.`),
+  json_tool: (a) => (a.status === 'valid' ? answerCode(a.title, a.formatted) : answerCode(a.title, a.raw, a.error)),
+  color_tool: (a) => `
+        <div class="ia-swatch" style="background-color: ${escapeHtml(a.previewHex)}"></div>`
+    + answerCode(a.title, `${a.hex}\n${a.rgb}\n${a.hsl}`),
+  qr_tool: (a) => {
+    const svg = qrCode.toSvg(a.payload);
+    return svg
+      ? `
+        <div class="ia-qr">${svg}</div>${answerNote(a.payload)}`
+      : answerNote('This text is too long for a QR code. Keep it under 2,300 characters.');
+  },
+  maps: (a, tabId) => `
+        <div class="ia-title">${escapeHtml(a.location)}</div>
+        <p class="ia-desc"><a href="/api/browser/proxy?tabId=${encodeURIComponent(tabId)}&url=${encodeURIComponent(a.mapUrl)}" data-real-url="${escapeHtml(a.mapUrl)}">Open the map on OpenStreetMap</a></p>`,
+  timer: (a) => `
+        <div class="ia-calc-val" id="iaTimer" role="timer" data-seconds="${Number(a.seconds) || 0}">${escapeHtml(a.display || '00:00')}</div>
+        <p class="ia-desc"><button type="button" class="theater-action-btn" id="iaTimerToggle">Start</button> <button type="button" class="theater-action-btn" id="iaTimerReset">Reset</button></p>
+        <script>
+          (function() {
+            // Measured against the clock, because browsers slow intervals down in background tabs.
+            const display = document.getElementById('iaTimer');
+            const toggle = document.getElementById('iaTimerToggle');
+            const total = Number(display.dataset.seconds);
+            let elapsed = 0, startedAt = 0, ticker = null;
+            const pad = (n) => String(n).padStart(2, '0');
+            const spent = () => elapsed + (ticker ? (Date.now() - startedAt) / 1000 : 0);
+            const stop = (label) => { elapsed = spent(); clearInterval(ticker); ticker = null; toggle.textContent = label; };
+            const draw = () => {
+              const left = total ? Math.max(0, Math.ceil(total - spent())) : Math.floor(spent());
+              display.textContent = pad(Math.floor(left / 60)) + ':' + pad(left % 60);
+              if (total && left === 0 && ticker) { stop('Start'); elapsed = 0; display.textContent = 'Time is up'; }
+            };
+            toggle.addEventListener('click', () => {
+              if (ticker) return stop('Continue');
+              startedAt = Date.now();
+              ticker = setInterval(draw, 200);
+              toggle.textContent = 'Pause';
+            });
+            document.getElementById('iaTimerReset').addEventListener('click', () => { stop('Start'); elapsed = 0; draw(); });
+          })();
+        </script>`,
+  // Answers that are only a title and a description
+  text: (a) => `
+        <div class="ia-title">${escapeHtml(a.title || '')}</div>${answerNote(a.description || '')}`
+};
 
 /**
  * Handles GET /browser/search?q=<query>&cat=<category>&tabId=<tabId>&lens=<lens>
@@ -77,40 +152,15 @@ async function handleBrowserSearch(req, res) {
   // Build Instant Answer HTML Card
   let instantCardHtml = '';
   if (instantAnswer) {
-    let cardBody = '';
-    if (instantAnswer.type === 'calc') {
-      cardBody = `
-        <div class="ia-calc-val">${escapeHtml(instantAnswer.result)}</div>
-        <div class="ia-calc-expr">${escapeHtml(instantAnswer.expression)}</div>
-      `;
-    } else if (instantAnswer.type === 'cheat_sheet') {
-      cardBody = `
-        <div class="ia-title">${escapeHtml(instantAnswer.title)}</div>
-        <pre class="ia-code"><code>${escapeHtml(instantAnswer.code)}</code></pre>
-        <p class="ia-desc">${escapeHtml(instantAnswer.description)}</p>
-      `;
-    } else if (instantAnswer.type === 'unit_conversion') {
-      cardBody = `
-        <div class="ia-calc-val">${escapeHtml(instantAnswer.toValue)} ${escapeHtml(instantAnswer.toUnit)}</div>
-        <div class="ia-calc-expr">${escapeHtml(instantAnswer.fromValue)} ${escapeHtml(instantAnswer.fromUnit)}</div>
-      `;
-    } else if (instantAnswer.type === 'tool_result') {
-      cardBody = `
-        <div class="ia-title">${escapeHtml(instantAnswer.title)}</div>
-        <pre class="ia-code"><code>${escapeHtml(instantAnswer.value)}</code></pre>
-        <p class="ia-desc">${escapeHtml(instantAnswer.subtitle || '')}</p>
-      `;
-    } else {
-      cardBody = `
-        <div class="ia-title">${escapeHtml(instantAnswer.title || '')}</div>
-        <p class="ia-desc">${escapeHtml(instantAnswer.description || '')}</p>
-      `;
-    }
+    const buildBody = ANSWER_BODIES[instantAnswer.type] || ANSWER_BODIES.text;
+    const cardBody = buildBody(instantAnswer, tabId);
+    // The stored weather figures are not live, whatever the answer's own label says.
+    const badge = instantAnswer.type === 'weather' ? 'Weather' : instantAnswer.badge;
 
     instantCardHtml = `
       <div class="instant-answer-card">
         <div class="ia-header">
-          <span class="ia-badge">⚡ ${escapeHtml(instantAnswer.badge || 'Instant Answer')}</span>
+          <span class="ia-badge">⚡ ${escapeHtml(badge || 'Instant Answer')}</span>
         </div>
         ${cardBody}
       </div>
@@ -249,578 +299,8 @@ async function handleBrowserSearch(req, res) {
   <meta charset="UTF-8">
   <title>🔍 ${escapeHtml(query)} - Aegis Search</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      background: #070a0f;
-      color: #e2e8f0;
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-      padding: 0;
-      margin: 0;
-      line-height: 1.5;
-    }
-
-    /* Top Search Bar Header */
-    .search-header {
-      position: sticky;
-      top: 0;
-      background: rgba(11, 15, 23, 0.95);
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-      backdrop-filter: blur(14px);
-      padding: 12px 24px;
-      z-index: 100;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-    .header-main-row {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      max-width: 900px;
-      margin: 0 auto;
-      width: 100%;
-    }
-    .brand-logo {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      text-decoration: none;
-      color: #d2a85a;
-      font-weight: 700;
-      font-size: 1.1rem;
-      letter-spacing: -0.02em;
-      flex-shrink: 0;
-    }
-    .brand-logo svg {
-      width: 20px;
-      height: 20px;
-    }
-
-    .search-input-form {
-      flex: 1;
-      display: flex;
-      align-items: center;
-      background: #05080c;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 9999px;
-      padding: 6px 14px;
-      transition: all 0.2s;
-    }
-    .search-input-form:focus-within {
-      border-color: #d2a85a;
-      box-shadow: 0 0 14px rgba(210, 168, 90, 0.25);
-    }
-    .search-field {
-      flex: 1;
-      background: transparent;
-      border: none;
-      outline: none;
-      color: #ffffff;
-      font-size: 0.92rem;
-      padding: 4px 6px;
-    }
-    .search-btn {
-      background: transparent;
-      border: none;
-      color: #d2a85a;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      padding: 4px;
-    }
-    .search-btn svg {
-      width: 16px;
-      height: 16px;
-    }
-
-    /* Category Navigation Tabs */
-    .category-nav {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      max-width: 900px;
-      margin: 0 auto;
-      width: 100%;
-      overflow-x: auto;
-    }
-    .cat-link {
-      color: #94a3b8;
-      text-decoration: none;
-      font-size: 0.82rem;
-      font-weight: 500;
-      padding: 5px 12px;
-      border-radius: 6px;
-      transition: all 0.15s;
-      white-space: nowrap;
-    }
-    .cat-link:hover {
-      color: #ffffff;
-      background: rgba(255, 255, 255, 0.05);
-    }
-    .cat-link.active {
-      color: #d2a85a;
-      background: rgba(210, 168, 90, 0.12);
-      font-weight: 600;
-    }
-
-    /* Main Container */
-    .main-container {
-      max-width: 900px;
-      margin: 0 auto;
-      padding: 24px 20px 60px;
-    }
-
-    .stats-bar {
-      font-size: 0.78rem;
-      color: #64748b;
-      margin-bottom: 20px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    /* Instant Answer Card */
-    .instant-answer-card {
-      background: rgba(210, 168, 90, 0.06);
-      border: 1px solid rgba(210, 168, 90, 0.25);
-      border-radius: 12px;
-      padding: 20px;
-      margin-bottom: 28px;
-      backdrop-filter: blur(10px);
-    }
-    .ia-badge {
-      display: inline-block;
-      font-size: 0.72rem;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: #e6c88a;
-      background: rgba(210, 168, 90, 0.15);
-      padding: 3px 8px;
-      border-radius: 4px;
-      margin-bottom: 10px;
-    }
-    .ia-calc-val {
-      font-size: 1.8rem;
-      font-weight: 700;
-      color: #ffffff;
-      font-family: ui-monospace, monospace;
-    }
-    .ia-calc-expr {
-      font-size: 0.85rem;
-      color: #94a3b8;
-      font-family: ui-monospace, monospace;
-      margin-top: 4px;
-    }
-    .ia-title {
-      font-size: 1.1rem;
-      font-weight: 600;
-      color: #ffffff;
-      margin-bottom: 8px;
-    }
-    .ia-code {
-      background: #000000;
-      padding: 12px 16px;
-      border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      font-family: ui-monospace, monospace;
-      font-size: 0.88rem;
-      color: #9cc6d0;
-      overflow-x: auto;
-      margin: 10px 0;
-    }
-    .ia-desc {
-      color: #94a3b8;
-      font-size: 0.88rem;
-      line-height: 1.5;
-    }
-
-    /* Results List */
-    .results-list {
-      display: flex;
-      flex-direction: column;
-      gap: 24px;
-    }
-    .result-entry {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .entry-meta {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 0.76rem;
-      color: #64748b;
-    }
-    .meta-domain {
-      color: #94a3b8;
-      font-weight: 500;
-      max-width: 320px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .meta-source {
-      background: rgba(255, 255, 255, 0.06);
-      padding: 2px 6px;
-      border-radius: 4px;
-      color: #cbd5e1;
-    }
-    .meta-badge {
-      background: rgba(210, 168, 90, 0.1);
-      color: #e6c88a;
-      padding: 2px 6px;
-      border-radius: 4px;
-    }
-    .entry-title {
-      font-size: 1.15rem;
-      font-weight: 600;
-      line-height: 1.35;
-      margin: 0;
-    }
-    .entry-link {
-      color: #9cc6d0;
-      text-decoration: none;
-      transition: color 0.15s;
-    }
-    .entry-link:hover {
-      color: #7dd3fc;
-      text-decoration: underline;
-    }
-    .entry-snippet {
-      color: #cbd5e1;
-      font-size: 0.9rem;
-      line-height: 1.6;
-    }
-    .entry-actions {
-      display: flex;
-      gap: 8px;
-      margin-top: 4px;
-    }
-    .action-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      font-size: 0.74rem;
-      font-weight: 500;
-      color: #94a3b8;
-      text-decoration: none;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      padding: 4px 8px;
-      border-radius: 4px;
-      transition: all 0.15s;
-    }
-    .action-btn:hover {
-      background: rgba(210, 168, 90, 0.15);
-      border-color: rgba(210, 168, 90, 0.3);
-      color: #ffffff;
-    }
-
-    /* Images Grid */
-    .images-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-      gap: 14px;
-    }
-    .image-card {
-      background: #0d121a;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 8px;
-      overflow: hidden;
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
-    }
-    .image-card:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
-      border-color: #d2a85a;
-    }
-    .image-card.active {
-      border-color: #d2a85a;
-      box-shadow: 0 0 14px rgba(210, 168, 90, 0.4);
-    }
-    .image-card img {
-      width: 100%;
-      height: 140px;
-      object-fit: cover;
-      display: block;
-      background: #05080c;
-    }
-    .image-card-footer {
-      padding: 6px 8px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 4px;
-    }
-    .img-meta {
-      font-size: 0.72rem;
-      color: #94a3b8;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .img-dim {
-      font-size: 0.68rem;
-      color: #64748b;
-      white-space: nowrap;
-    }
-
-    /* Google Images-Style Theater Viewer */
-    .google-img-theater {
-      position: fixed;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      top: 0;
-      background: rgba(2, 6, 15, 0.85);
-      backdrop-filter: blur(12px);
-      z-index: 9999;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-      animation: theaterFadeIn 0.2s ease;
-    }
-    @keyframes theaterFadeIn {
-      from { opacity: 0; transform: scale(0.98); }
-      to { opacity: 1; transform: scale(1); }
-    }
-    .theater-content {
-      background: #0d121d;
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      border-radius: 14px;
-      max-width: 950px;
-      width: 100%;
-      max-height: 90vh;
-      display: flex;
-      flex-direction: column;
-      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.9);
-      overflow: hidden;
-    }
-    .theater-top {
-      padding: 14px 20px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 16px;
-    }
-    .theater-domain {
-      font-size: 0.75rem;
-      color: #d2a85a;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-    }
-    .theater-title {
-      margin: 4px 0 2px;
-      font-size: 1.1rem;
-      font-weight: 600;
-      color: #f8fafc;
-      line-height: 1.3;
-    }
-    .theater-dim {
-      font-size: 0.75rem;
-      color: #64748b;
-    }
-    .theater-btn {
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      color: #cbd5e1;
-      width: 32px;
-      height: 32px;
-      border-radius: 50%;
-      font-size: 1rem;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: all 0.15s;
-    }
-    .theater-btn:hover {
-      background: rgba(239, 68, 68, 0.2);
-      border-color: #ef4444;
-      color: #ef4444;
-    }
-    .theater-view-stage {
-      position: relative;
-      flex: 1;
-      min-height: 340px;
-      max-height: 58vh;
-      background: #030712;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      overflow: hidden;
-      padding: 10px;
-    }
-    .theater-img-wrap {
-      max-width: 100%;
-      max-height: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .theater-img-wrap img {
-      max-width: 100%;
-      max-height: 56vh;
-      object-fit: contain;
-      border-radius: 4px;
-    }
-    .theater-nav-arrow {
-      position: absolute;
-      top: 50%;
-      transform: translateY(-50%);
-      width: 44px;
-      height: 44px;
-      border-radius: 50%;
-      background: rgba(15, 23, 42, 0.75);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      color: #ffffff;
-      font-size: 1.2rem;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      z-index: 10;
-      transition: all 0.15s;
-    }
-    .theater-nav-arrow:hover {
-      background: rgba(210, 168, 90, 0.9);
-      border-color: #d2a85a;
-      transform: translateY(-50%) scale(1.1);
-    }
-    .theater-prev { left: 16px; }
-    .theater-next { right: 16px; }
-    .theater-actions-bar {
-      padding: 14px 20px;
-      border-top: 1px solid rgba(255, 255, 255, 0.08);
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-      background: #090e17;
-    }
-    .theater-action-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 8px 16px;
-      border-radius: 6px;
-      font-size: 0.85rem;
-      font-weight: 500;
-      text-decoration: none;
-      color: #e2e8f0;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      cursor: pointer;
-      transition: all 0.15s;
-    }
-    .theater-action-btn:hover {
-      background: rgba(255, 255, 255, 0.12);
-      color: #ffffff;
-      border-color: rgba(255, 255, 255, 0.25);
-    }
-    .theater-action-btn.primary {
-      background: #d2a85a;
-      border-color: #d2a85a;
-      color: #1b1507;
-      font-weight: 600;
-    }
-    .theater-action-btn.primary:hover {
-      background: #b08a3e;
-      box-shadow: 0 0 16px rgba(210, 168, 90, 0.4);
-    }
-
-    /* Videos Grid */
-    .videos-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-      gap: 16px;
-    }
-    .video-card {
-      background: #0d121a;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 8px;
-      overflow: hidden;
-      text-decoration: none;
-      color: inherit;
-      transition: transform 0.2s;
-    }
-    .video-card:hover {
-      transform: translateY(-2px);
-      border-color: #d2a85a;
-    }
-    .video-thumb-wrap {
-      position: relative;
-      width: 100%;
-      height: 135px;
-      background: #000;
-    }
-    .video-thumb-wrap img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-    .video-badge {
-      position: absolute;
-      bottom: 6px;
-      right: 6px;
-      background: rgba(0, 0, 0, 0.8);
-      color: #fff;
-      font-size: 0.7rem;
-      padding: 2px 6px;
-      border-radius: 4px;
-    }
-    .video-info {
-      padding: 10px;
-    }
-    .video-info strong {
-      display: block;
-      font-size: 0.84rem;
-      color: #f1f5f9;
-      line-height: 1.3;
-      margin-bottom: 4px;
-    }
-    .video-info small {
-      font-size: 0.72rem;
-      color: #94a3b8;
-    }
-
-    /* Empty State */
-    .empty-state {
-      text-align: center;
-      padding: 40px 20px;
-    }
-    .empty-icon { font-size: 3rem; margin-bottom: 12px; }
-    .empty-state h3 { color: #f1f5f9; margin-bottom: 8px; }
-    .empty-state p { color: #94a3b8; font-size: 0.9rem; margin-bottom: 20px; }
-    .bang-suggestions {
-      display: flex;
-      justify-content: center;
-      flex-wrap: wrap;
-      gap: 10px;
-    }
-    .bang-pill {
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      color: #9cc6d0;
-      font-size: 0.82rem;
-      padding: 6px 12px;
-      border-radius: 9999px;
-      text-decoration: none;
-      transition: all 0.15s;
-    }
-    .bang-pill:hover {
-      background: rgba(56, 189, 248, 0.15);
-      border-color: #9cc6d0;
-    }
-  </style>
+  <link rel="stylesheet" href="/pages.css">
+  <link rel="stylesheet" href="/theme.css">
 </head>
 <body>
 

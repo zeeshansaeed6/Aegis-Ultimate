@@ -1,0 +1,144 @@
+/* Pages the server writes into the private browser: its search results (server/browserSearch.js)
+   and the notices shown when a site can't be opened (server/browserProxy.js).
+   Colours come from theme.css. */
+
+@font-face { font-family: "Atkinson Next"; src: url("fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "Atkinson Mono"; src: url("fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+
+*, *::before, *::after { box-sizing: border-box; }
+* { margin: 0; }
+body { min-height: 100vh; background: var(--paper); color: var(--ink); font: 400 16px/1.5 "Atkinson Next", "Segoe UI", system-ui, sans-serif; overflow-wrap: anywhere; }
+a { color: var(--blue); text-underline-offset: 3px; }
+button, input { font: inherit; color: inherit; }
+button { background: none; border: 0; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+
+/* ---------------------------------------------------------------- Search results */
+
+.search-header { padding: 16px 32px 0; }
+.header-main-row, .category-nav, .main-container { max-width: 1100px; margin: 0 auto; }
+.header-main-row { display: flex; align-items: center; gap: 24px; }
+.brand-logo { display: none; }
+.search-input-form { display: flex; align-items: center; flex: 1; max-width: 680px; height: 56px; padding: 0 8px 0 20px; border: 2px solid var(--blue); border-radius: 12px; }
+.search-input-form:focus-within { outline: 3px solid var(--tint); }
+.search-field { flex: 1; min-width: 0; height: 100%; border: 0; background: none; font-size: 20px; font-weight: 500; outline: none; }
+.search-btn { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 8px; background: var(--blue); color: var(--on-blue); }
+.search-btn:hover { background: var(--blue-deep); }
+.search-btn svg { width: 18px; height: 18px; }
+.category-nav { display: flex; gap: 24px; margin-top: 12px; overflow-x: auto; scrollbar-width: none; }
+.cat-link { padding: 8px 0; border-bottom: 3px solid transparent; color: var(--slate); font-weight: 500; text-decoration: none; white-space: nowrap; }
+.cat-link:hover { color: var(--ink); }
+.cat-link.active { border-color: var(--blue); color: var(--ink); font-weight: 700; }
+.main-container { padding: 24px 32px 64px; }
+.search-header + .main-container { max-width: 1164px; }
+.stats-bar { margin-bottom: 16px; color: var(--slate); font-size: 15px; }
+.stats-bar span + span { display: none; }
+
+.instant-answer-card { max-width: 680px; margin-bottom: 32px; padding: 24px; border-radius: 12px; background: var(--sheet); }
+.ia-badge { color: var(--slate); font-weight: 600; }
+.ia-calc-val { font-size: 40px; line-height: 48px; font-weight: 700; letter-spacing: -.02em; }
+.ia-calc-expr, .ia-desc { color: var(--slate); }
+.ia-title { font-size: 20px; font-weight: 700; }
+.ia-code { margin: 12px 0; padding: 12px 16px; border-radius: 8px; background: var(--paper); font: 400 15px/24px "Atkinson Mono", ui-monospace, monospace; white-space: pre-wrap; }
+
+.ia-desc + .ia-desc { margin-top: 8px; }
+.ia-desc:has(button) { display: flex; gap: 8px; margin-top: 12px; }
+.ia-swatch { width: 96px; height: 96px; margin: 8px 0 12px; border: 1px solid var(--line); border-radius: 8px; }
+.ia-qr svg { display: block; width: 184px; height: 184px; margin: 8px 0 12px; border-radius: 8px; }
+
+.results-list { display: grid; gap: 28px; max-width: 680px; }
+.entry-meta { display: flex; gap: 16px; color: var(--slate); font-size: 14px; line-height: 20px; }
+.meta-domain { font-family: "Atkinson Mono", ui-monospace, monospace; }
+/* "A+ Encrypted" is printed on every result whatever the site does, so it tells the reader nothing. */
+.meta-badge { display: none; }
+.entry-title { margin: 2px 0; font-size: 22px; line-height: 30px; font-weight: 600; }
+.entry-link { text-decoration: none; }
+.entry-link:hover { text-decoration: underline; text-decoration-thickness: 2px; }
+.entry-snippet { max-width: 66ch; color: var(--slate); }
+.entry-actions { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-top: 4px; }
+.action-btn { min-height: 32px; display: inline-flex; align-items: center; font-weight: 500; text-decoration: none; }
+.action-btn:hover { text-decoration: underline; }
+
+.images-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 24px 16px; }
+.image-card { cursor: pointer; }
+.image-card img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; background: var(--sheet); }
+.image-card.active img { outline: 3px solid var(--blue); outline-offset: 2px; }
+.image-card-footer { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; color: var(--slate); font-size: 14px; }
+.img-dim { white-space: nowrap; }
+.videos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 32px 24px; }
+.video-card { color: inherit; text-decoration: none; }
+.video-card:hover strong { color: var(--blue); }
+.video-thumb-wrap { position: relative; aspect-ratio: 16 / 9; margin-bottom: 8px; }
+.video-thumb-wrap img { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; background: var(--sheet); }
+.video-badge { position: absolute; right: 8px; bottom: 8px; padding: 2px 8px; border-radius: 4px; background: var(--paper); font-size: 14px; font-weight: 600; }
+.video-info strong { display: block; font-weight: 600; }
+.video-info small { color: var(--slate); font-size: 15px; }
+
+.google-img-theater { position: fixed; inset: 0; z-index: 10; align-items: center; justify-content: center; padding: 24px; background: var(--scrim); }
+.theater-content { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 960px; max-height: 100%; padding: 24px; border-radius: 12px; background: var(--paper); overflow-y: auto; }
+.theater-top { display: flex; justify-content: space-between; gap: 16px; }
+.theater-title { font-size: 20px; line-height: 28px; }
+.theater-domain, .theater-dim { color: var(--slate); font-size: 15px; }
+.theater-btn, .theater-nav-arrow { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 8px; color: var(--slate); }
+.theater-btn:hover, .theater-nav-arrow:hover { background: var(--tint); color: var(--ink); }
+.theater-view-stage { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 240px; padding: 8px; border-radius: 8px; background: var(--sheet); }
+.theater-img-wrap { display: grid; place-items: center; min-width: 0; }
+.theater-img-wrap img { max-width: 100%; max-height: 52vh; object-fit: contain; }
+.theater-actions-bar { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.empty-state { max-width: 680px; }
+.empty-icon { display: none; }
+.empty-state h3 { font-size: 22px; }
+.empty-state p { margin: 4px 0 12px; color: var(--slate); }
+.bang-suggestions { display: flex; flex-wrap: wrap; gap: 4px 24px; }
+.bang-pill { min-height: 40px; display: inline-flex; align-items: center; font-weight: 500; }
+
+/* ---------------------------------------------------------------- When a site can't be opened */
+
+/* The same strip of printed pattern as the new tab page, then plain text on the left edge. */
+body:has(> .challenge-card, > .error-card, > .defense-card, > .card) { background: linear-gradient(var(--panel), var(--panel)) 0 0 / 100% 96px no-repeat var(--paper); }
+body:has(> .challenge-card, > .error-card, > .defense-card, > .card)::before {
+  content: "";
+  display: block;
+  height: 96px;
+  background: var(--wave);
+  -webkit-mask: url("pattern.svg") 0 0 / 960px 476px;
+  mask: url("pattern.svg") 0 0 / 960px 476px;
+}
+.challenge-card, .error-card, .defense-card, body > .card { max-width: 800px; padding: 48px 32px 64px clamp(24px, 7vw, 96px); }
+.emblem-wrapper, .icon-badge-wrapper, .shield-emblem, .card > .icon, .url-display > span:first-child { display: none; }
+.challenge-card h2, .defense-card h2, .error-card h1, .card h2 { font-size: 34px; line-height: 40px; font-weight: 700; letter-spacing: -.02em; text-wrap: balance; }
+.challenge-badge, .error-card .status-pill { display: inline-block; margin-bottom: 4px; color: var(--slate); font-weight: 600; text-transform: lowercase; }
+.challenge-badge::first-letter, .error-card .status-pill::first-letter { text-transform: uppercase; }
+/* The heading below it says the same thing. */
+.security-badge { display: none; }
+.lead, .explanation-text, .card p { max-width: 62ch; margin-top: 12px; color: var(--slate); font-size: 18px; line-height: 28px; }
+.lead strong { color: var(--ink); }
+.host-pill, .meta-val, .url-display, .url-box { font: 400 15px/24px "Atkinson Mono", ui-monospace, monospace; }
+.url-display, .url-box { margin-top: 8px; }
+.meta-box { margin-top: 24px; }
+.meta-row { display: flex; gap: 24px; padding: 6px 0; }
+.meta-label { width: 120px; flex: none; color: var(--slate); }
+.meta-row .status-pill { font-weight: 600; }
+.tip-box { margin-top: 16px; padding: 16px 20px; border-radius: 12px; background: var(--sheet); color: var(--ink); font-size: 16px; line-height: 24px; }
+
+.action-list, .btn-row, .action-options, .btn-group { display: flex; flex-wrap: wrap; gap: 8px; }
+.action-list, .action-options, .btn-group { margin-top: 32px; }
+.btn-primary-action, .btn-secondary-action, .btn-action, .theater-action-btn, .card .btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 16px; border-radius: 8px; background: var(--tint); color: var(--ink); font-weight: 600; text-align: left; text-decoration: none; }
+.btn-secondary-action:hover, .btn-action:hover, .theater-action-btn:hover { background: var(--panel); }
+.btn-primary-action, .btn-action.primary, .theater-action-btn.primary, .card .btn { background: var(--blue); color: var(--on-blue); }
+.btn-primary-action:hover, .btn-action.primary:hover, .theater-action-btn.primary:hover, .card .btn:hover { background: var(--blue-deep); }
+.card .btn { margin-top: 32px; }
+.quick-search-box { display: flex; gap: 8px; margin-top: 24px; max-width: 520px; }
+.quick-search-box .btn-primary-action { background: var(--tint); color: var(--ink); }
+.quick-search-input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--paper); }
+.footer-note, .footer-audit { max-width: 62ch; margin-top: 32px; color: var(--slate); font-size: 15px; }
+
+@media (max-width: 720px) {
+  .search-header { padding: 12px 16px 0; }
+  .main-container { padding: 16px 16px 48px; }
+  .search-input-form { height: 48px; padding: 0 4px 0 16px; }
+  .images-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+  .challenge-card, .error-card, .defense-card, body > .card { padding: 32px 24px 48px; }
+  .challenge-card h2, .defense-card h2, .error-card h1, .card h2 { font-size: 28px; line-height: 34px; }
+}

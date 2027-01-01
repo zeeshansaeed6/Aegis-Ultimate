@@ -145,13 +145,43 @@ async function testHttpEndpoints() {
       });
 
       // 12. In-Browser Search with Instant Answer Calculation
-      await check('GET /browser/search?q=calc:+12+*+5 renders instant answer card', async () => {
-        const res = await fetch(`${baseUrl}/browser/search?q=calc:+12+*+5&tabId=test_tab`);
+      // Compare the card's own text: a bare includes('60') also matched "font-weight: 600".
+      const cardText = async (query) => {
+        const res = await fetch(`${baseUrl}/browser/search?q=${encodeURIComponent(query)}&tabId=test_tab`);
         if (res.status !== 200) throw new Error(`Status was ${res.status}`);
         const html = await res.text();
-        if (!html.includes('instant-answer-card')) throw new Error('Missing instant answer card');
-        if (!html.includes('60')) throw new Error('Missing calculated result 60');
-      });
+        const start = html.indexOf('<div class="instant-answer-card">');
+        if (start === -1) throw new Error('Missing instant answer card');
+        return html.slice(start).split('<div class="empty-state">')[0].split('<div class="results-list">')[0]
+          .replace(/<script>[\s\S]*?<\/script>/g, '').replace(/<(?!svg|\/svg)[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      };
+      for (const [query, expected] of [
+        ['calc: 12 * 5', /60 12 \* 5$/],
+        ['10 km to miles', /6\.214 miles 10 km$/],
+        ['100 c to f', /212 °F 100 °C$/],
+        ['100 usd to eur', /92 EUR 100 USD .*not today/],
+        ['weather tokyo', /Weather 21 °C Tokyo, Japan.*not today/],
+        ['time in tokyo', /\d\d:\d\d:\d\d [AP]M .*Tokyo/],
+        ['define serendipity', /serendipity .*noun .*by chance.*Similar: /],
+        ['git undo', /git reset --soft HEAD~1/],
+        ['uuid', /[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/],
+        ['sha256: abc', /ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad/],
+        ['base64: hi', /aGk=/],
+        ['urlencode a b', /a%20b/],
+        ['password 24', /Password \S{24,} \d+ bits/],
+        ['json {"a":1}', /&quot;a&quot;: 1/],
+        ['json {bad', /Invalid JSON Syntax \{bad /],
+        ['#2b3fc0 to rgb', /rgb\(43, 63, 192\)/],
+        ['qr hello', /<svg[\s\S]*hello$/],
+        ['map of paris', /Paris Open the map/],
+        ['timer 5 minutes', /05:00 Start Reset$/],
+        ['stopwatch', /00:00 Start Reset$/]
+      ]) {
+        await check(`GET /browser/search?q=${query} shows its answer`, async () => {
+          const shown = await cardText(query);
+          if (!expected.test(shown)) throw new Error(`Card shows "${shown.slice(0, 200)}"`);
+        });
+      }
 
       console.log(`\n========================================`);
       console.log(`HTTP Tests: ${passed + failed} | Passed: ${passed} | Failed: ${failed}`);
