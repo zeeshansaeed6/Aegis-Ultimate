@@ -64,17 +64,17 @@ Meta-search, a local document index, cited AI answers and an isolated multi-tab 
 ## 🖼️ Screenshots
 
 ### Search and results
-The home screen is one large query field. Results are a plain list with no ads, and instant tools such as the calculator answer above the results.
+The home screen is one large query field. After a search it folds into a strip, and results are a plain list with no ads. The screenshot uses sample results.
 
 <p align="center">
-  <img src="docs/screenshots/results.png" alt="Results page with category tabs, filters and the instant calculator" width="900"/>
+  <img src="docs/screenshots/results.png" alt="Results page with tabs, filters, a list of results and an AI answer beside it, showing sample data" width="900"/>
 </p>
 
 ### Command palette
 Press `Ctrl+K` to open a tool or run a bang shortcut from the keyboard.
 
 <p align="center">
-  <img src="docs/screenshots/command-palette.png" alt="Command palette listing the browser, crawler, vault, bookmarks and scratchpad" width="900"/>
+  <img src="docs/screenshots/command-palette.png" alt="Command palette listing the browser, notes, vault, bookmarks, passwords and crawler" width="900"/>
 </p>
 
 ### Sandboxed browser
@@ -84,16 +84,16 @@ Pages open in an isolated runtime with trackers and beacons stripped. Tabs are g
   <img src="docs/screenshots/browser.png" alt="Private browser with workspace tabs, toolbar and a start page of quick links" width="900"/>
 </p>
 
-### Privacy lab and settings
+### Privacy check and settings
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/privacy-lab.png" alt="Privacy lab showing WebRTC, canvas, referrer and audio fingerprint checks"/></td>
-    <td width="50%"><img src="docs/screenshots/settings.png" alt="Engine settings with AI provider and model fields"/></td>
+    <td width="50%"><img src="docs/screenshots/privacy-lab.png" alt="Privacy check showing the results for local IP address, canvas, audio and referrer"/></td>
+    <td width="50%"><img src="docs/screenshots/settings.png" alt="Settings screen with the AI provider and model fields"/></td>
   </tr>
   <tr>
-    <td align="center"><sub>Privacy lab: live fingerprint checks</sub></td>
-    <td align="center"><sub>Settings: AI provider, lenses, domain filter, Tor</sub></td>
+    <td align="center"><sub>Privacy check: what this browser gives away</sub></td>
+    <td align="center"><sub>Settings: appearance, AI, lenses, blocked sites, Tor, backup</sub></td>
   </tr>
 </table>
 
@@ -132,7 +132,7 @@ Modern search engines record every query you enter, tie your search terms to you
 | **Autonomous Deep Research** | Requires paid Gemini Advanced / Perplexity Pro subscription. | Not available or paywalled. | **Built-in Deep Research Agent**: Decomposes topics into 4 concurrent research angles and outputs publication dossiers. |
 | **Native Web Crawler** | Proprietary Googlebot crawler with closed internal index. | Dependent on Bing / Google indexes. | **Autonomous Crawler Studio**: Crawl, tokenize, and rank any documentation or site into an in-memory inverted index (100% offline). |
 | **Local Knowledge Vault** | Google Drive / NotebookLM (cloud-hosted, indexed for training). | Local browser bookmarks only. | **In-Memory BM25 Document Vault**: Sub-5ms search over local notes, markdown, and code with auto folder watching. |
-| **Historical Archives** | Google Cache discontinued and removed. | Third-party extensions required. | **Built-in Time Machine (`Alt+H`)**: 1-click fallback across Wayback Machine, Archive.today, and Google Cache. |
+| **Historical Archives** | Google Cache discontinued and removed. | Third-party extensions required. | **Built-in Time Machine (`Alt+H`)**: 1-click fallback across the Wayback Machine and Archive.today. |
 | **Desktop Integration** | Browser shortcuts only. | Standard window controls. | **System-Wide Spotlight Hotkey (`Alt+Space`)**: Summon Aegis omnibox from any app on your operating system. |
 | **Tor / Dark Web Access** | Blocked or restricted. | Requires Tor Browser bundle or Brave Tor window. | **Built-in Tor Ahmia Gateway (`!onion`)**: Direct onion service search with proxy connection auditor. |
 | **Software Ownership** | Alphabet Inc. (Commercial advertising conglomerate). | For-profit corporation. | **Open Source (MIT)**: Sovereign, auditable, self-hostable. |
@@ -257,7 +257,7 @@ A lightning-fast private knowledge base built directly into your search engine:
 - **Sub-5ms Query Latency**: Instant full-text search across personal markdown notes, code snippets, research articles, and text files.
 - **Local Folder Auto-Watcher**: Select any directory on your computer (e.g. your Obsidian vault, research folder, or code repo); Aegis watches for file changes and auto-indexes updates in real time (`/api/vault/watch`).
 - **Sovereign Bookmarks Manager**: Store bookmarks locally with client-side **AES-GCM encryption**, categorized tags, and **1-click Netscape HTML export** compatible with Chrome, Brave, and Firefox.
-- **Research Scratchpad (`Alt+N`)**: Multi-tab floating research scratchpad for jotting down notes while browsing.
+- **Research Scratchpad (`Alt+N`)**: One page of Markdown notes that opens beside whatever you are browsing.
 - **Dossier Exporter**: Export curated research results in structured **Markdown**, **JSON**, or **CSV** formats, or copy clean Markdown citation links.
 
 ---
@@ -304,10 +304,10 @@ Aegis delivers complete feature parity with Google's instant widgets—executed 
 ### 7. Privacy Shield, Anonymous Proxy & Web Time Machine
 - **Tracker-Stripping Anonymous Proxy Reader**: Renders third-party web pages while purging tracking pixels, analytics scripts (`gtag`, `facebook-pixel`, `hotjar`), surveillance cookies, and intrusive iframes.
 - **IP-Shielded Media Streamer**: Proxies external images through `/api/proxy/image` so destination servers never log your IP address when viewing search results.
-- **Wayback Machine & Time Machine (`Alt+H`)**: Instant historical snapshot lookups via Wayback Machine, Archive.today, and Google Cache to view deleted content or bypass soft paywalls.
-- **Web Highlighter & Marginal Annotations**: Highlight text on web pages using 4 radiant pigments (Yellow, Emerald, Cyan, Magenta) and write marginal notes that auto-sync to your Research Scratchpad.
+- **Wayback Machine & Time Machine (`Alt+H`)**: Instant historical snapshot lookups via the Wayback Machine and Archive.today to view deleted content or bypass soft paywalls.
+- **Highlighter**: Highlight text in results, page summaries and the reader in four colours, add a note, and copy the highlights to Notes with their sources.
 - **Reader Pro with Web Speech TTS**: Clean distraction-free reading mode with customizable typography, dark/sepia/white themes, and native voice audio narration.
-- **Live Privacy Lab & Client Entropy Auditor**: In-browser testing suite verifying WebRTC candidate leaks, Canvas fingerprint hash entropy, AudioContext entropy, and DNS suppression.
+- **Live Privacy Lab & Client Entropy Auditor**: In-browser testing suite that checks whether WebRTC shows your local address, whether canvas and audio can fingerprint this browser, and whether a referrer is sent.
 
 ---
 
@@ -328,7 +328,7 @@ Aegis delivers complete feature parity with Google's instant widgets—executed 
 | `Alt + H` | Browser Tab | Time Machine: Wayback & Web Archive Snapshot Lookup |
 | `Alt + S` / `Ctrl + \` | Browser Tab | Toggle Dual-Pane Split-Screen Browsing |
 | `Alt + Z` | Browser Tab | AI Page Summarizer (Instant TL;DR & Key Takeaways) |
-| `Alt + N` | Global | Toggle Floating Research Scratchpad |
+| `Alt + N` | Global | Open or close Notes |
 | `Ctrl + T` | Browser | Open New Sandboxed Browser Tab |
 | `Ctrl + W` | Browser | Close Active Browser Tab |
 | `Ctrl + Shift + K` | Browser | **Burn Active Tab Session** (Shred cookies, cache, and history) |
@@ -557,7 +557,10 @@ Aegis-Ultimate/
 ├── public/
 │   ├── index.html             # Single-page application shell & WebViews
 │   ├── styles.css             # Base component styles
-│   ├── theme.css              # Visual theme layer: tokens, type, surfaces (loaded after styles.css)
+│   ├── theme.css              # Colours for the light and dark themes (loaded after styles.css)
+│   ├── pages.css              # Styles for pages the server writes into the private browser
+│   ├── pattern.svg, fonts/    # Envelope pattern and self-hosted typefaces
+│   ├── qr.js                  # QR code encoder, so text is never sent to a QR service
 │   ├── app.js                 # Frontend application logic, tabs, hotkeys & controllers
 │   ├── opensearch.xml         # OpenSearch 1.1 browser autodiscovery specification
 │   ├── manifest.webmanifest   # Progressive Web App (PWA) manifest
@@ -602,20 +605,23 @@ Aegis-Ultimate/
 
 ## 🎨 Interface & Design Notes
 
-The interface was redesigned around a few fixed rules so new panels stay consistent.
+Banks print a pattern inside envelopes so nobody can read the letter through the paper. Aegis uses that pattern as its one decoration: the search box is the clear window in the envelope, and wiping your data pulls the pattern across the screen.
+
+<p align="center">
+  <img src="docs/screenshots/home-dark.png" alt="Aegis home screen in the dark theme" width="900"/>
+</p>
 
 | Element | Choice |
 | :--- | :--- |
-| Surfaces | Graphite (`#0f1114` page, `#151819` panels) with 1px hairline borders. No glow, blur or gradient fills. |
-| Accent | One brass (`#d2a85a`) for the primary action and the current selection. |
-| Protected state | A muted teal (`#86b9b1`) used only for "verified" or "protected" indicators. |
-| Type | Bricolage Grotesque for headlines, Instrument Sans for text, JetBrains Mono only for code, keys and the query field. |
-| Results | An open list separated by hairlines. Titles are underlined links. |
-| Motion | One fade-and-rise on the home screen at load. Other motion only responds to a click. `prefers-reduced-motion` is respected. |
+| Colour | White paper, blue ink and one blue (`#2b3fc0`) for actions. Red is only for erasing. The dark theme follows the device, or can be set under Settings, Appearance. |
+| Type | Atkinson Hyperlegible Next, and its Mono for addresses and code. Both are served by Aegis, so opening it contacts no font host. |
+| Layout | Notes, Vault and Privacy open as a side sheet. Browser, Crawler and Settings fill the space under the header. Phones get a bar at the bottom. |
+| Icons | One set of line icons, defined once in `public/index.html`. |
+| Motion | Only in answer to something you did. `prefers-reduced-motion` is respected. |
 
 ### Changing the theme
 
-Colours, radii and fonts are CSS variables at the top of [`public/theme.css`](public/theme.css). That file loads after `public/styles.css` and overrides it, so you can restyle the app without touching the component rules. The service worker caches both files, so bump `CACHE_NAME` in `public/sw.js` after changing either one.
+Every colour is a CSS variable in [`public/theme.css`](public/theme.css), with a light and a dark value. Components are in `public/styles.css`. The pages the server writes into the private browser use `public/pages.css` and the same colours. `npm test` checks that text stays readable in both themes. The service worker caches these files, so bump `CACHE_NAME` in `public/sw.js` after changing one.
 
 ### Regenerating the screenshots
 
@@ -628,7 +634,7 @@ Start the server with `PORT=3939 npm run server`, then capture the views with Pl
 Contributions are warmly welcomed! To contribute:
 1. Fork the repository.
 2. Create your feature branch (`git checkout -b feature/awesome-feature`).
-3. Verify that all 10 test suites pass (`npm test`).
+3. Verify that all 11 test suites pass (`npm test`).
 4. Commit your changes (`git commit -m 'feat: add awesome feature'`).
 5. Push to the branch (`git push origin feature/awesome-feature`).
 6. Open a Pull Request.

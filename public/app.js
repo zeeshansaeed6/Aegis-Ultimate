@@ -1,8 +1,5 @@
 /**
- * Aegis Private Search Engine - Client Controller (Ultimate Edition)
- * Zero-telemetry, Kagi-style Focus Lenses, Perplexity-style AI synthesizer,
- * Live Privacy Lab auditor, Research Scratchpad, Visual EXIF scrubber, Voice search,
- * proxied media, local folder watcher, and AES-GCM encrypted backups.
+ * Aegis client: search, results, notes, vault, crawler, settings and the private browser.
  */
 
 (function () {
@@ -16,6 +13,40 @@
   const SAFE_LINK_PROTOCOLS = ['http:', 'https:', 'mailto:'];
   // Scratchpad links: [label](url) for http(s) URLs only, so clipped results become clickable.
   const MARKDOWN_LINK = /\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g;
+
+  // One icon set, defined once as <symbol>s at the top of index.html.
+  const icon = (name) => `<svg class="i" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+
+  const downloadFile = (content, type, filename) => {
+    const url = URL.createObjectURL(content instanceof Blob ? content : new Blob([content], { type }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  // Clipboard access is refused on plain http and when permission is denied, so say what happened.
+  const copyText = async (text, message = 'Copied') => {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(message);
+      return true;
+    } catch (e) {
+      showToast('The browser blocked copying. Select the text and copy it yourself.', 'danger');
+      return false;
+    }
+  };
+
+  const withCopyFeedback = (button, getText) => {
+    if (!button) return;
+    const label = button.textContent;
+    button.addEventListener('click', async () => {
+      if (!(await copyText(getText()))) return;
+      button.textContent = 'Copied';
+      setTimeout(() => { button.textContent = label; }, 1800);
+    });
+  };
 
   const state = {
     currentQuery: '',
@@ -56,11 +87,9 @@
   const aiSynthesisContainer = document.getElementById('aiSynthesisContainer');
   const categoriesBar = document.getElementById('categoriesBar');
   const powerFiltersBar = document.getElementById('powerFiltersBar');
-  const hudTrackersCount = document.getElementById('hudTrackersCount');
 
   // Lens Elements
   const btnActiveLens = document.getElementById('btnActiveLens');
-  const activeLensIcon = document.getElementById('activeLensIcon');
   const activeLensName = document.getElementById('activeLensName');
   const lensDropdownMenu = document.getElementById('lensDropdownMenu');
 
@@ -69,7 +98,6 @@
   const privacyLabModalBackdrop = document.getElementById('privacyLabModalBackdrop');
   const btnClosePrivacyLab = document.getElementById('btnClosePrivacyLab');
   const btnRunPrivacyAudit = document.getElementById('btnRunPrivacyAudit');
-  const labScoreNumber = document.getElementById('labScoreNumber');
   const statusWebRtc = document.getElementById('statusWebRtc');
   const statusCanvas = document.getElementById('statusCanvas');
   const statusReferrer = document.getElementById('statusReferrer');
@@ -150,8 +178,6 @@
   const lightboxDownloadBtn = document.getElementById('lightboxDownloadBtn');
   const lightboxSourceBtn = document.getElementById('lightboxSourceBtn');
   const btnCloseLightbox = document.getElementById('btnCloseLightbox');
-  const btnLightboxZoomOut = document.getElementById('btnLightboxZoomOut');
-  const btnLightboxZoomIn = document.getElementById('btnLightboxZoomIn');
   const btnLightboxOpenInBrowser = document.getElementById('btnLightboxOpenInBrowser');
   const btnLightboxCopyAddress = document.getElementById('btnLightboxCopyAddress');
   const btnLightboxPrev = document.getElementById('btnLightboxPrev');
@@ -189,12 +215,8 @@
   const valMaxDepth = document.getElementById('valMaxDepth');
   const crawlerDelayMs = document.getElementById('crawlerDelayMs');
   const valDelayMs = document.getElementById('valDelayMs');
-  const radarSweepBeam = document.getElementById('radarSweepBeam');
-  const radarBlipsContainer = document.getElementById('radarBlipsContainer');
-  const radarStatusText = document.getElementById('radarStatusText');
   const btnStartCrawl = document.getElementById('btnStartCrawl');
   const btnStopCrawl = document.getElementById('btnStopCrawl');
-  const btnRebuildIndex = document.getElementById('btnRebuildIndex');
   const tabCrawlerTerminal = document.getElementById('tabCrawlerTerminal');
   const tabCrawlerDocs = document.getElementById('tabCrawlerDocs');
   const btnClearTerminalLogs = document.getElementById('btnClearTerminalLogs');
@@ -213,7 +235,7 @@
   };
 
   let crawlerPollingInterval = null;
-  let lastCrawlerLogIndex = 0;
+  let lastCrawlerLogKey = '';
   let isCrawlerActive = false;
 
   // Built-In Sandboxed Private Web Browser Elements
@@ -223,7 +245,6 @@
   const browserTabsStrip = document.getElementById('browserTabsStrip');
   const browserTabsList = document.getElementById('browserTabsList');
   const btnBrowserNewTab = document.getElementById('btnBrowserNewTab');
-  const btnBrowserSplitScreen = document.getElementById('btnBrowserSplitScreen');
   const btnBrowserMaximize = document.getElementById('btnBrowserMaximize');
   const btnCloseBrowser = document.getElementById('btnCloseBrowser');
   const btnBrowserBack = document.getElementById('btnBrowserBack');
@@ -242,11 +263,10 @@
   const browserIframe = document.getElementById('browserIframe');
   const btnBrowserCurrentEngine = document.getElementById('btnBrowserCurrentEngine');
   const browserEngineDropdown = document.getElementById('browserEngineDropdown');
-  const browserEngineIcon = document.getElementById('browserEngineIcon');
   const browserEngineLabel = document.getElementById('browserEngineLabel');
   const browserSuggestionsDropdown = document.getElementById('browserSuggestionsDropdown');
 
-  // Chrome Parity Elements (Downloads, Extensions, DevTools, Webviews & Knowledge Graph)
+  // Downloads, extensions, developer tools, webviews and the fact card
   const browserWebviewsContainer = document.getElementById('browserWebviewsContainer');
   const btnBrowserDownloads = document.getElementById('btnBrowserDownloads');
   const browserDownloadsBadge = document.getElementById('browserDownloadsBadge');
@@ -264,9 +284,6 @@
   const knowledgeGraphSidebar = document.getElementById('knowledgeGraphSidebar');
   const btnZoomInLightbox = document.getElementById('btnZoomInLightbox');
   const btnZoomOutLightbox = document.getElementById('btnZoomOutLightbox');
-  const btnLightboxOpenInTab = document.getElementById('btnLightboxOpenInTab');
-  const btnLightboxCopyUrl = document.getElementById('btnLightboxCopyUrl');
-  const btnVideoOpenInTab = document.getElementById('btnVideoOpenInTab');
 
   // Split View & AI Page Summarizer Elements
   const btnToggleSplitView = document.getElementById('btnToggleSplitView');
@@ -286,7 +303,6 @@
   const pageSummaryDrawer = document.getElementById('pageSummaryDrawer');
   const btnCloseSummaryDrawer = document.getElementById('btnCloseSummaryDrawer');
   const summaryDrawerTitle = document.getElementById('summaryDrawerTitle');
-  const summaryDrawerSubtitle = document.getElementById('summaryDrawerSubtitle');
   const summaryEngineBadge = document.getElementById('summaryEngineBadge');
   const summaryLoadingState = document.getElementById('summaryLoadingState');
   const summaryContentState = document.getElementById('summaryContentState');
@@ -297,7 +313,7 @@
   const btnCopySummary = document.getElementById('btnCopySummary');
   const btnClipSummaryToNotes = document.getElementById('btnClipSummaryToNotes');
 
-  // Flagship Pillars: Deep Research, Workspaces, Shields, Vault, OCR & PiP
+  // Deep research, workspaces, page protection, passwords and floating video
   const btnToggleDeepResearch = document.getElementById('btnToggleDeepResearch');
   const deepResearchContainer = document.getElementById('deepResearchContainer');
   const browserWorkspacesBar = document.getElementById('browserWorkspacesBar');
@@ -308,20 +324,8 @@
   const btnCollapseVerticalSidebar = document.getElementById('btnCollapseVerticalSidebar');
   const browserShieldPill = document.getElementById('browserShieldPill');
   const browserShieldsPopover = document.getElementById('browserShieldsPopover');
-  const shieldsStatusBadge = document.getElementById('shieldsStatusBadge');
   const shieldsTargetSite = document.getElementById('shieldsTargetSite');
-  const shieldsMasterSwitch = document.getElementById('shieldsMasterSwitch');
-  const shieldsStatTrackers = document.getElementById('shieldsStatTrackers');
-  const shieldsStatFingerprints = document.getElementById('shieldsStatFingerprints');
-  const shieldsStatBandwidth = document.getElementById('shieldsStatBandwidth');
-  const shieldsStatSpeedup = document.getElementById('shieldsStatSpeedup');
-  const shieldsSelectAds = document.getElementById('shieldsSelectAds');
-  const shieldsToggleFingerprint = document.getElementById('shieldsToggleFingerprint');
-  const shieldsToggleMemorySaver = document.getElementById('shieldsToggleMemorySaver');
-  const shieldsToggleHttps = document.getElementById('shieldsToggleHttps');
   const btnClearSiteData = document.getElementById('btnClearSiteData');
-  const tabVaultPasswords = document.getElementById('tabVaultPasswords');
-  const paneVaultPasswords = document.getElementById('paneVaultPasswords');
   const btnBrowserScreenshot = document.getElementById('btnBrowserScreenshot');
   const btnBrowserPdfExport = document.getElementById('btnBrowserPdfExport');
   const btnBrowserPiP = document.getElementById('btnBrowserPiP');
@@ -331,7 +335,7 @@
   const btnPipReturn = document.getElementById('btnPipReturn');
   const btnPipClose = document.getElementById('btnPipClose');
 
-  // Flagship Time Machine Elements
+  // Older versions (web archives)
   const btnBrowserTimeMachine = document.getElementById('btnBrowserTimeMachine');
   const timeMachineModalBackdrop = document.getElementById('timeMachineModalBackdrop');
   const btnCloseTimeMachine = document.getElementById('btnCloseTimeMachine');
@@ -345,10 +349,9 @@
   const btnOpenWaybackDirect = document.getElementById('btnOpenWaybackDirect');
   const linkArchiveToday = document.getElementById('linkArchiveToday');
   const linkWaybackCalendar = document.getElementById('linkWaybackCalendar');
-  const linkGoogleCache = document.getElementById('linkGoogleCache');
   let activeTimeMachineSnapshotUrl = '';
 
-  // Flagship Web Highlighter Elements
+  // Highlighter
   const aegisHighlighterToolbar = document.getElementById('aegisHighlighterToolbar');
   const btnHlAddNote = document.getElementById('btnHlAddNote');
   const btnHlClipScratchpad = document.getElementById('btnHlClipScratchpad');
@@ -358,16 +361,16 @@
   let currentSelectionRange = null;
 
   // Browser Search Engines Definition
+  const aegisSearchUrl = (q, tabId) => `/browser/search?tabId=${encodeURIComponent(tabId || '')}&q=${encodeURIComponent(q)}`;
   const BROWSER_ENGINES = {
-    aegis: { id: 'aegis', label: 'Aegis', icon: '🛡️', placeholder: 'Search privately with Aegis Engine (or enter URL)...', resolve: (q, tabId) => `/browser/search?tabId=${encodeURIComponent(tabId || '')}&q=${encodeURIComponent(q)}` },
-    bing: { id: 'bing', label: 'Bing', icon: '🅱️', placeholder: 'Search Bing privately (or type URL)...', resolve: q => `https://www.bing.com/search?q=${encodeURIComponent(q)}` },
-    brave: { id: 'brave', label: 'Brave', icon: '🦁', placeholder: 'Search Brave privately (or type URL)...', resolve: q => `https://search.brave.com/search?q=${encodeURIComponent(q)}` },
-    startpage: { id: 'startpage', label: 'SP', icon: '🌐', placeholder: 'Search Startpage (or type URL)...', resolve: q => `https://www.startpage.com/do/dsearch?query=${encodeURIComponent(q)}` },
-    google: { id: 'google', label: 'Google', icon: '🔍', placeholder: 'Search Google with Aegis Parity (or type URL)...', resolve: (q, tabId) => `/browser/search?tabId=${encodeURIComponent(tabId || '')}&q=${encodeURIComponent(q)}` },
-    ddg: { id: 'ddg', label: 'DDG', icon: '🦆', placeholder: 'Search DuckDuckGo (or type URL)...', resolve: q => `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}` },
-    wikipedia: { id: 'wikipedia', label: 'Wiki', icon: '📖', placeholder: 'Search Wikipedia (or type URL)...', resolve: q => `https://en.wikipedia.org/wiki/Special:Search?search=${encodeURIComponent(q)}` },
-    github: { id: 'github', label: 'GH', icon: '🐙', placeholder: 'Search GitHub Repos (or type URL)...', resolve: q => `https://github.com/search?q=${encodeURIComponent(q)}` },
-    mdn: { id: 'mdn', label: 'MDN', icon: '💻', placeholder: 'Search MDN Docs (or type URL)...', resolve: q => `https://developer.mozilla.org/search?q=${encodeURIComponent(q)}` }
+    aegis: { id: 'aegis', label: 'Aegis', resolve: aegisSearchUrl },
+    ddg: { id: 'ddg', label: 'DuckDuckGo', resolve: q => `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}` },
+    brave: { id: 'brave', label: 'Brave Search', resolve: q => `https://search.brave.com/search?q=${encodeURIComponent(q)}` },
+    startpage: { id: 'startpage', label: 'Startpage', resolve: q => `https://www.startpage.com/do/dsearch?query=${encodeURIComponent(q)}` },
+    bing: { id: 'bing', label: 'Bing', resolve: q => `https://www.bing.com/search?q=${encodeURIComponent(q)}` },
+    wikipedia: { id: 'wikipedia', label: 'Wikipedia', resolve: q => `https://en.wikipedia.org/wiki/Special:Search?search=${encodeURIComponent(q)}` },
+    github: { id: 'github', label: 'GitHub', resolve: q => `https://github.com/search?q=${encodeURIComponent(q)}` },
+    mdn: { id: 'mdn', label: 'MDN Web Docs', resolve: q => `https://developer.mozilla.org/search?q=${encodeURIComponent(q)}` }
   };
 
   // Browser Omnibox Bang Shortcuts
@@ -399,7 +402,6 @@
   const browserState = {
     tabs: [],
     activeTabId: null,
-    isSplitMode: false,
     isFullscreen: false,
     engine: localStorage.getItem('aegis_browser_engine') || 'aegis',
     activeWorkspace: 'personal',
@@ -407,30 +409,23 @@
     isSplitView: false,
     splitRatio: 50,
     secondaryUrl: '',
-    summaryData: null,
-    shields: {
-      active: true,
-      trackersBlocked: parseInt(localStorage.getItem('aegis_shields_trackers') || '0', 10),
-      fingerprintsCloaked: parseInt(localStorage.getItem('aegis_shields_fingerprints') || '0', 10),
-      bandwidthSavedKB: parseInt(localStorage.getItem('aegis_shields_bandwidth') || '0', 10),
-      adsBlockingMode: localStorage.getItem('aegis_shields_ads') || 'aggressive',
-      fingerprintRandomizer: localStorage.getItem('aegis_shields_fp') !== 'false',
-      memorySaver: localStorage.getItem('aegis_shields_memory') !== 'false',
-      strictHttps: localStorage.getItem('aegis_shields_https') !== 'false'
-    }
+    summaryData: null
   };
 
-  init();
 
   function init() {
+    initTheme();
     updateHudDisplay();
     updateAiToggleButton();
+    initCustomLenses();
     updateBrowserEngineUI();
     attachEventListeners();
     loadVaultDocuments();
     checkWatchedFolderStatus();
     renderBlockedDomainsUI();
     loadScratchpad();
+    initPhoneNav();
+    initMenus();
 
     // Check direct query via URL params
     const urlParams = new URLSearchParams(window.location.search);
@@ -444,7 +439,90 @@
       updateActiveCategoryTab(cat);
       setLens(lens);
       executeSearch(q, cat);
+    } else if (urlParams.has('cat') || urlParams.has('lens')) {
+      // App shortcuts open Aegis with a source already chosen but nothing to search yet.
+      state.currentCategory = cat;
+      updateActiveCategoryTab(cat);
+      setLens(lens);
     }
+    if (location.hash === '#privacy-lab') btnPrivacyLabToggle.click();
+  }
+
+  // =========================================================================
+  // Colours: follow the device unless the person picks light or dark in Settings
+  // =========================================================================
+  function initTheme() {
+    const choices = document.querySelectorAll('#themeChoices input[name="theme"]');
+    const saved = localStorage.getItem('aegis_theme') || 'auto';
+    choices.forEach(choice => {
+      choice.checked = choice.value === saved;
+      choice.addEventListener('change', () => applyTheme(choice.value));
+    });
+  }
+
+  function applyTheme(theme) {
+    if (theme === 'auto') {
+      localStorage.removeItem('aegis_theme');
+      delete document.documentElement.dataset.theme;
+    } else {
+      localStorage.setItem('aegis_theme', theme);
+      document.documentElement.dataset.theme = theme;
+    }
+    syncFrameThemes();
+  }
+
+  // Pages Aegis writes into the private browser share its colours, but a frame can't see a theme
+  // chosen here. Real websites don't link theme.css and are left alone.
+  function syncFrameThemes() {
+    const theme = document.documentElement.dataset.theme;
+    [browserIframe, browserSecondaryIframe].forEach(frame => {
+      let page = null;
+      try { page = frame.contentDocument; } catch (e) {}
+      if (!page?.querySelector('link[href="/theme.css"]')) return;
+      if (theme) page.documentElement.dataset.theme = theme;
+      else delete page.documentElement.dataset.theme;
+    });
+  }
+
+  // =========================================================================
+  // Phone navigation: buttons forward to the header button that owns each tool
+  // =========================================================================
+  function initPhoneNav() {
+    const moreSheet = document.getElementById('phoneMoreSheet');
+    const closeMore = () => { moreSheet.style.display = 'none'; };
+    document.querySelectorAll('[data-opens]').forEach(el => {
+      el.addEventListener('click', () => {
+        closeMore();
+        document.getElementById(el.dataset.opens)?.click();
+      });
+    });
+    document.getElementById('btnPhoneMore').addEventListener('click', () => {
+      moreSheet.style.display = moreSheet.style.display === 'none' ? 'flex' : 'none';
+    });
+    document.getElementById('btnClosePhoneMore').addEventListener('click', closeMore);
+    moreSheet.addEventListener('click', (e) => { if (e.target === moreSheet) closeMore(); });
+    document.getElementById('btnPhoneSearch').addEventListener('click', () => {
+      closeMore();
+      closeScreens();
+      window.scrollTo({ top: 0 });
+      searchInput.focus();
+    });
+  }
+
+  // =========================================================================
+  // Small menus built on <details>: one open at a time, closed by choosing or clicking away
+  // =========================================================================
+  function initMenus() {
+    const closeMenus = (except) => document.querySelectorAll('details.menu[open]').forEach(menu => {
+      if (menu !== except) menu.open = false;
+    });
+    document.addEventListener('click', (e) => {
+      const menu = e.target.closest?.('details.menu');
+      closeMenus(menu);
+      if (menu && e.target.closest('.menu-item')) menu.open = false;
+    });
+    // Clicks inside an embedded page never reach this document; losing focus is the only signal.
+    window.addEventListener('blur', () => closeMenus());
   }
 
   function attachEventListeners() {
@@ -455,29 +533,8 @@
       if (q) {
         closeSuggestions();
         executeSearch(q, state.currentCategory);
-      }
-    });
-
-    const btnSubmitSearch = document.getElementById('btnSubmitSearch');
-    if (btnSubmitSearch) {
-      btnSubmitSearch.addEventListener('click', (e) => {
-        e.preventDefault();
-        const q = searchInput.value.trim();
-        if (q) {
-          closeSuggestions();
-          executeSearch(q, state.currentCategory);
-        }
-      });
-    }
-
-    searchInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        const q = searchInput.value.trim();
-        if (q) {
-          closeSuggestions();
-          executeSearch(q, state.currentCategory);
-        }
+      } else {
+        searchInput.focus();
       }
     });
 
@@ -486,16 +543,12 @@
       state.aiEnabled = !state.aiEnabled;
       localStorage.setItem('aegis_ai_enabled', state.aiEnabled);
       updateAiToggleButton();
-      showToast(state.aiEnabled ? 'AI Answers Activated' : 'AI Answers Disabled');
       if (state.aiEnabled && state.currentQuery && state.results.length > 0) {
         triggerAiSynthesis(state.currentQuery, state.results);
       } else if (!state.aiEnabled) {
         aiSynthesisContainer.style.display = 'none';
       }
     });
-
-    // Voice Search (SpeechRecognition)
-    btnVoiceSearch.addEventListener('click', handleVoiceSearch);
 
     // Visual Lens / EXIF
     btnImageLens.addEventListener('click', () => exifModalBackdrop.style.display = 'flex');
@@ -506,37 +559,44 @@
 
     exifDropzone.addEventListener('click', () => exifFileInput.click());
     exifFileInput.addEventListener('change', handleExifFileUpload);
-    exifDropzone.addEventListener('dragover', (e) => { e.preventDefault(); exifDropzone.style.borderColor = 'var(--accent-emerald)'; });
-    exifDropzone.addEventListener('dragleave', () => { exifDropzone.style.borderColor = ''; });
+    exifDropzone.addEventListener('dragover', (e) => { e.preventDefault(); exifDropzone.classList.add('dragging'); });
+    exifDropzone.addEventListener('dragleave', () => exifDropzone.classList.remove('dragging'));
     exifDropzone.addEventListener('drop', (e) => {
       e.preventDefault();
-      exifDropzone.style.borderColor = '';
+      exifDropzone.classList.remove('dragging');
       if (e.dataTransfer.files?.[0]) processImageForExif(e.dataTransfer.files[0]);
     });
     btnDownloadScrubbedImg.addEventListener('click', downloadScrubbedImage);
     btnSearchCleanKeywords.addEventListener('click', searchByScrubbedKeywords);
+    document.getElementById('btnExifChooseAnother').addEventListener('click', () => {
+      exifFileInput.value = '';
+      exifFileInput.click();
+    });
 
     // Lenses Dropdown
     btnActiveLens.addEventListener('click', (e) => {
       e.stopPropagation();
       const isHidden = lensDropdownMenu.style.display === 'none';
       lensDropdownMenu.style.display = isHidden ? 'block' : 'none';
-      searchForm.classList.toggle('lens-menu-open', isHidden);
+      btnActiveLens.setAttribute('aria-expanded', String(isHidden));
     });
 
-    document.querySelectorAll('.lens-option').forEach(opt => {
-      opt.addEventListener('click', () => {
-        setLens(opt.dataset.lens);
-        lensDropdownMenu.style.display = 'none';
-        searchForm.classList.remove('lens-menu-open');
-        if (state.currentQuery) executeSearch(state.currentQuery, state.currentCategory);
-      });
+    const closeLensMenu = () => {
+      lensDropdownMenu.style.display = 'none';
+      btnActiveLens.setAttribute('aria-expanded', 'false');
+    };
+
+    lensDropdownMenu.addEventListener('click', (e) => {
+      const opt = e.target.closest('.lens-option');
+      if (!opt) return;
+      setLens(opt.dataset.lens);
+      closeLensMenu();
+      if (state.currentQuery) executeSearch(state.currentQuery, state.currentCategory);
     });
 
     document.addEventListener('click', (e) => {
       if (!btnActiveLens.contains(e.target) && !lensDropdownMenu.contains(e.target)) {
-        lensDropdownMenu.style.display = 'none';
-        searchForm.classList.remove('lens-menu-open');
+        closeLensMenu();
       }
     });
 
@@ -545,23 +605,15 @@
       const chip = e.target.closest('.filter-chip');
       if (!chip) return;
 
-      if (chip.dataset.time !== undefined) {
-        powerFiltersBar.querySelectorAll('[data-time]').forEach(c => c.classList.remove('active'));
-        chip.classList.add('active');
-        state.currentTimeFilter = chip.dataset.time;
-      } else if (chip.dataset.filetype !== undefined) {
-        powerFiltersBar.querySelectorAll('[data-filetype]').forEach(c => c.classList.remove('active'));
-        chip.classList.add('active');
-        state.currentFiletype = chip.dataset.filetype;
-      } else if (chip.dataset.region !== undefined) {
-        powerFiltersBar.querySelectorAll('[data-region]').forEach(c => c.classList.remove('active'));
-        chip.classList.add('active');
-        state.currentRegion = chip.dataset.region;
-      } else if (chip.dataset.safesearch !== undefined) {
-        powerFiltersBar.querySelectorAll('[data-safesearch]').forEach(c => c.classList.remove('active'));
-        chip.classList.add('active');
-        state.currentSafeSearch = chip.dataset.safesearch;
-      }
+      const filters = { time: 'currentTimeFilter', filetype: 'currentFiletype', region: 'currentRegion', safesearch: 'currentSafeSearch' };
+      const kind = Object.keys(filters).find(k => chip.dataset[k] !== undefined);
+      if (!kind) return;
+      state[filters[kind]] = chip.dataset[kind];
+
+      const menu = chip.closest('details');
+      menu.querySelectorAll('.filter-chip').forEach(c => c.classList.toggle('active', c === chip));
+      menu.querySelector('summary span').textContent = chip.dataset.summary || chip.textContent.trim();
+      menu.querySelector('summary').classList.toggle('active', chip !== menu.querySelector('.filter-chip'));
 
       if (state.currentQuery) {
         executeSearch(state.currentQuery, state.currentCategory);
@@ -582,6 +634,9 @@
     // Research Scratchpad
     btnScratchpadToggle.addEventListener('click', () => toggleScratchpad());
     btnCloseScratchpad.addEventListener('click', () => toggleScratchpad(false));
+    scratchpadDrawer.addEventListener('click', (e) => { if (e.target === scratchpadDrawer) toggleScratchpad(false); });
+    document.getElementById('tabNotesWrite').addEventListener('click', () => showNotesView('write'));
+    document.getElementById('tabNotesPreview').addEventListener('click', () => showNotesView('preview'));
     scratchpadTextarea.addEventListener('input', updateScratchpad);
     btnScratchpadToVault.addEventListener('click', saveScratchpadToVault);
     btnExportMarkdownNote.addEventListener('click', exportScratchpadMarkdown);
@@ -619,7 +674,7 @@
     // Category Tabs
     categoriesBar.addEventListener('click', (e) => {
       const tab = e.target.closest('.category-tab');
-      if (!tab) return;
+      if (!tab || !tab.dataset.category) return;
       const cat = tab.dataset.category;
       if (cat !== state.currentCategory) {
         state.currentCategory = cat;
@@ -634,7 +689,8 @@
         const bang = chip.dataset.bang;
         searchInput.value = bang;
         searchInput.focus();
-        if (bang.startsWith('calc:')) executeSearch(bang, 'all');
+        // Shortcuts that end in a space wait for the rest of the question; the others are complete.
+        if (!bang.endsWith(' ')) executeSearch(bang, 'all');
       });
     });
 
@@ -655,18 +711,6 @@
       if (e.target === imageLightboxBackdrop) imageLightboxBackdrop.style.display = 'none';
     });
 
-    if (btnLightboxZoomIn) {
-      btnLightboxZoomIn.addEventListener('click', () => {
-        currentLightboxZoom = Math.min(3.0, currentLightboxZoom + 0.25);
-        if (lightboxImage) lightboxImage.style.transform = `scale(${currentLightboxZoom})`;
-      });
-    }
-    if (btnLightboxZoomOut) {
-      btnLightboxZoomOut.addEventListener('click', () => {
-        currentLightboxZoom = Math.max(0.5, currentLightboxZoom - 0.25);
-        if (lightboxImage) lightboxImage.style.transform = `scale(${currentLightboxZoom})`;
-      });
-    }
     if (btnLightboxOpenInBrowser) {
       btnLightboxOpenInBrowser.addEventListener('click', () => {
         if (currentLightboxIndex >= 0 && currentLightboxImages[currentLightboxIndex]) {
@@ -682,12 +726,7 @@
         if (currentLightboxIndex >= 0 && currentLightboxImages[currentLightboxIndex]) {
           const item = currentLightboxImages[currentLightboxIndex];
           const urlToCopy = item.sourceUrl || item.proxiedUrl;
-          try {
-            await navigator.clipboard.writeText(urlToCopy);
-            showToast('Image address copied to clipboard! 📋');
-          } catch(e) {
-            showToast('Failed to copy image address');
-          }
+          copyText(urlToCopy, 'Image address copied');
         }
       });
     }
@@ -706,18 +745,28 @@
     // Vault Drawer
     btnVaultToggle.addEventListener('click', () => toggleVaultDrawer(true));
     btnCloseVault.addEventListener('click', () => toggleVaultDrawer(false));
+    vaultDrawer.addEventListener('click', (e) => { if (e.target === vaultDrawer) toggleVaultDrawer(false); });
     vaultForm.addEventListener('submit', handleVaultAdd);
     btnSyncFolder.addEventListener('click', handleFolderSync);
     btnSearchAllVault.addEventListener('click', () => {
       toggleVaultDrawer(false);
       state.currentCategory = 'local';
       updateActiveCategoryTab('local');
+      closeScreens();
       searchInput.value = '!doc ';
-      executeSearch('', 'local');
+      searchInput.focus();
     });
 
     // Settings Modal
-    btnSettingsToggle.addEventListener('click', openSettingsModal);
+    btnSettingsToggle.addEventListener('click', () => {
+      if (settingsModalBackdrop.style.display === 'none') openSettingsModal();
+      else settingsModalBackdrop.style.display = 'none';
+    });
+    document.getElementById('brandLogo').addEventListener('click', (e) => {
+      e.preventDefault();
+      goHome();
+      searchInput.focus();
+    });
     btnCloseSettings.addEventListener('click', () => settingsModalBackdrop.style.display = 'none');
     settingsModalBackdrop.addEventListener('click', (e) => {
       if (e.target === settingsModalBackdrop) settingsModalBackdrop.style.display = 'none';
@@ -749,10 +798,9 @@
     inputImportEncryptedVault.addEventListener('change', handleImportEncryptedVault);
     btnExportHtmlBookmarks.addEventListener('click', exportHtmlBookmarks);
 
-    btnOpenSearchHelper.addEventListener('click', () => {
-      navigator.clipboard.writeText('http://localhost:3000/?q=%s');
-      showToast('Template copied: http://localhost:3000/?q=%s');
-    });
+    const searchUrlTemplate = document.getElementById('searchUrlTemplate');
+    searchUrlTemplate.value = `${location.origin}/?q=%s`;
+    btnOpenSearchHelper.addEventListener('click', () => copyText(searchUrlTemplate.value, 'Search address copied'));
 
     const linkOpenModeSelect = document.getElementById('linkOpenModeSelect');
     if (linkOpenModeSelect) {
@@ -760,7 +808,7 @@
       linkOpenModeSelect.addEventListener('change', () => {
         state.linkOpenMode = linkOpenModeSelect.value;
         localStorage.setItem('aegis_link_open_mode', state.linkOpenMode);
-        showToast(`Links will now open ${state.linkOpenMode === 'direct' ? 'directly in real tabs (100% native compatibility)' : 'inside Aegis sandboxed browser'}`);
+        showToast(state.linkOpenMode === 'direct' ? 'Results now open in a normal tab' : 'Results now open in the private browser');
       });
     }
 
@@ -770,7 +818,13 @@
       if (e.target === shortcutsModalBackdrop) shortcutsModalBackdrop.style.display = 'none';
     });
 
-    btnPanicWipe.addEventListener('click', executePanicWipe);
+    btnPanicWipe.addEventListener('click', () => {
+      // One stray click would otherwise destroy every note and saved password. The keyboard
+      // shortcut stays immediate for people who need it fast.
+      if (confirm('Erase your notes, bookmarks, saved passwords, highlights, settings and open browser tabs from this device? This cannot be undone.')) {
+        executePanicWipe();
+      }
+    });
 
     // Crawler Studio Event Listeners
     if (btnCrawlerStudioToggle) btnCrawlerStudioToggle.addEventListener('click', () => toggleCrawlerStudio());
@@ -786,7 +840,6 @@
         const presetKey = btn.dataset.preset;
         if (CRAWLER_PRESETS[presetKey] && crawlerSeedUrl) {
           crawlerSeedUrl.value = CRAWLER_PRESETS[presetKey];
-          showToast(`Loaded preset seed: ${btn.textContent.trim()}`);
         }
       });
     });
@@ -803,13 +856,12 @@
     }
     if (crawlerDelayMs) {
       crawlerDelayMs.addEventListener('input', () => {
-        if (valDelayMs) valDelayMs.textContent = `${crawlerDelayMs.value}ms`;
+        if (valDelayMs) valDelayMs.textContent = `${crawlerDelayMs.value} ms`;
       });
     }
 
     if (btnStartCrawl) btnStartCrawl.addEventListener('click', handleStartCrawl);
     if (btnStopCrawl) btnStopCrawl.addEventListener('click', handleStopCrawl);
-    if (btnRebuildIndex) btnRebuildIndex.addEventListener('click', handleRebuildIndex);
     if (btnClearTerminalLogs) {
       btnClearTerminalLogs.addEventListener('click', () => {
         if (crawlerLogTerminal) crawlerLogTerminal.innerHTML = '';
@@ -839,7 +891,6 @@
     if (btnBrowserToggle) btnBrowserToggle.addEventListener('click', () => togglePrivateBrowser());
     if (btnCloseBrowser) btnCloseBrowser.addEventListener('click', () => closePrivateBrowser());
     if (btnBrowserNewTab) btnBrowserNewTab.addEventListener('click', () => createBrowserTab());
-    if (btnBrowserSplitScreen) btnBrowserSplitScreen.addEventListener('click', () => toggleBrowserSplitScreen());
     if (btnBrowserMaximize) btnBrowserMaximize.addEventListener('click', () => toggleBrowserFullscreen());
     if (btnBrowserBack) btnBrowserBack.addEventListener('click', () => browserGoBack());
     if (btnBrowserForward) btnBrowserForward.addEventListener('click', () => browserGoForward());
@@ -854,7 +905,7 @@
         e.preventDefault();
         e.stopPropagation();
         const activeTab = getActiveBrowserTab();
-        let targetUrl = (activeTab && activeTab.url) ? activeTab.url : btnBrowserExternalLink.getAttribute('href');
+        let targetUrl = activeTab?.url;
         if (targetUrl) {
           if (targetUrl.includes('/api/browser/proxy') || targetUrl.includes('/api/proxy')) {
             try {
@@ -871,7 +922,6 @@
             } else {
               window.open(targetUrl, '_blank', 'noopener,noreferrer');
             }
-            showToast('Opening official website in new window...');
           }
         }
       });
@@ -922,6 +972,8 @@
     // This fires for all non-Electron (web/iframe) browser sessions.
     // -----------------------------------------------------------------------
     if (browserIframe) {
+      browserIframe.addEventListener('load', syncFrameThemes);
+      browserSecondaryIframe.addEventListener('load', syncFrameThemes);
       browserIframe.addEventListener('load', () => {
         // Only process when browser modal is open and we have an active tab
         if (!privateBrowserModalBackdrop || privateBrowserModalBackdrop.style.display === 'none') return;
@@ -976,10 +1028,7 @@
           }
 
           // Sync external link button
-          if (btnBrowserExternalLink) {
-            btnBrowserExternalLink.href = realUrl;
-            btnBrowserExternalLink.style.display = realUrl && !realUrl.startsWith('/browser/search') ? 'inline-flex' : 'none';
-          }
+          updatePageActions(realUrl);
 
           // Sync the iframe data attributes
           browserIframe.setAttribute('data-loaded-tab-id', activeTab.id);
@@ -1016,7 +1065,6 @@
 
     window.addEventListener('keydown', handleGlobalBrowserShortcuts);
 
-    // Supercharged Power Features Initializers
     initCommandPalette();
     initBookmarksManager();
     initDossierExporter();
@@ -1028,7 +1076,7 @@
     initVoiceSearch();
     initLensOcr();
     initWorkspacesAndVerticalTabs();
-    initBraveShieldsCockpit();
+    initPageProtection();
     initPasswordVault();
     initBrowserMediaPiP();
     initPageCaptures();
@@ -1043,6 +1091,7 @@
   // Primary Search Dispatcher
   // =========================================================================
   function clearSearchViews() {
+    stopActiveTimer();
     if (resultsFeed) resultsFeed.innerHTML = '';
     if (imageResultsGrid) {
       imageResultsGrid.style.display = 'none';
@@ -1083,13 +1132,13 @@
     // Reset UI
     clearSearchViews();
     searchHero.classList.add('hero-compact');
+    document.body.classList.add('has-results');
     resultsSection.style.display = 'block';
     resultsSkeleton.style.display = 'block';
     btnClearSearch.style.display = 'flex';
-    resultsCountText.textContent = 'Securing query and crawling sources...';
-
-    // Track Metrics
-    incrementMetric('queriesSecured', 1);
+    resultsCountText.textContent = 'Searching';
+    closeScreens();
+    document.title = `${query} - Aegis`;
 
     try {
       const blockedParam = state.blockedDomains.join(',');
@@ -1113,9 +1162,8 @@
 
       // 1. Bang Redirect
       if (data.isBang && data.redirectUrl) {
-        showToast(`Redirecting to ${data.bang.name}...`);
-          openInPrivateBrowser(data.redirectUrl, data.bang.name);
-        resultsCountText.textContent = `Routed to ${data.bang.name} via ${data.bang.prefix}`;
+        openInPrivateBrowser(data.redirectUrl, data.bang.name);
+        resultsCountText.textContent = `Opened ${data.bang.name} in the private browser`;
         return;
       }
 
@@ -1145,7 +1193,7 @@
         renderVideosGrid(state.results);
         resultsCountText.textContent = describeMediaCount(state.results.length, 'video');
       } else {
-        renderResults(state.results, query);
+        renderResults(state.results, data.query || query, Boolean(data.instantAnswer && instantAnswerContainer.innerHTML));
 
         // 4. Trigger AI Synthesis or Deep Research
         if (state.deepResearchEnabled && category === 'all') {
@@ -1155,21 +1203,19 @@
         }
       }
 
-      incrementMetric('trackersBlocked', state.results.length * 3);
-
     } catch (err) {
       if (err.name === 'AbortError' || searchController !== activeSearchController) return;
       resultsSkeleton.style.display = 'none';
-      resultsCountText.textContent = 'Search did not complete';
+      resultsCountText.textContent = '';
       const isNetworkFailure = err instanceof TypeError;
       const reason = isNetworkFailure
         ? 'Aegis could not reach its search server. If you run it yourself, check that it is still running, then try again.'
         : (err.message || 'Something went wrong while fetching results.');
       resultsFeed.innerHTML = `
-        <div class="empty-results-box search-error-box" role="alert">
-          <h3>Search request failed</h3>
+        <div class="empty" role="alert">
+          <h3>The search did not finish</h3>
           <p>${escapeHtml(reason)}</p>
-          <button type="button" class="btn-sync-folder btn-retry-search">Try again</button>
+          <button type="button" class="btn btn-primary btn-retry-search">Try again</button>
         </div>
       `;
       resultsFeed.querySelector('.btn-retry-search')?.addEventListener('click', () => executeSearch(query, category));
@@ -1178,7 +1224,7 @@
 
   function describeMediaCount(count, noun) {
     if (count === 0) return `No ${noun}s found`;
-    return `${count} ${noun}${count === 1 ? '' : 's'} retrieved anonymously`;
+    return `${count} ${noun}${count === 1 ? '' : 's'}`;
   }
 
   // Result data comes from scraped pages, crawled sites and imported files, so a link's
@@ -1194,53 +1240,93 @@
   }
 
   function setLens(lensId) {
-    state.currentLens = lensId;
-    const lensLabels = {
-      all: { name: 'All Web', icon: '🌐' },
-      discussions: { name: 'Discussions', icon: '💬' },
-      academic: { name: 'Academic', icon: '🧪' },
-      developer: { name: 'Developer', icon: '💻' },
-      packages: { name: 'Packages', icon: '📦' },
-      books: { name: 'Books', icon: '📚' },
-      crypto: { name: 'Security', icon: '🔒' },
-      news: { name: 'News', icon: '📰' },
-      design: { name: 'Design', icon: '🎨' },
-      finance: { name: 'Finance', icon: '📈' },
-      foss: { name: 'FOSS', icon: '🛡️' }
-    };
-
-    const info = lensLabels[lensId] || { name: lensId, icon: '🔍' };
-    activeLensIcon.textContent = info.icon;
-    activeLensName.textContent = info.name;
-
+    const option = [...document.querySelectorAll('.lens-option')].find(opt => opt.dataset.lens === lensId);
+    state.currentLens = option ? lensId : 'all';
+    activeLensName.textContent = option ? option.querySelector('strong').textContent : 'All web';
     document.querySelectorAll('.lens-option').forEach(opt => {
-      opt.classList.toggle('active', opt.dataset.lens === lensId);
+      opt.classList.toggle('active', opt.dataset.lens === state.currentLens);
     });
   }
 
   // =========================================================================
-  // Perplexity-Style AI Synthesis with Narration
+  // Lenses people make themselves. The server keeps them in memory only, so each
+  // start hands it the saved ones again before the first search can use them.
   // =========================================================================
+  function initCustomLenses() {
+    renderCustomLenses();
+    state.customLenses.forEach(registerCustomLens);
+
+    const nameInput = document.getElementById('customLensName');
+    const domainsInput = document.getElementById('customLensDomains');
+    document.getElementById('btnCreateCustomLens').addEventListener('click', async () => {
+      const name = nameInput.value.trim();
+      const domains = domainsInput.value.split(/[\s,]+/)
+        .map(d => d.toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, ''))
+        .filter(d => d.includes('.'));
+      if (!name || domains.length === 0) {
+        showToast('Give the lens a name and at least one site, such as archlinux.org.', 'danger');
+        return;
+      }
+      const lens = { id: `lens_${Date.now()}`, name, domains };
+      if (!(await registerCustomLens(lens))) {
+        showToast('The lens was not saved because the Aegis server did not answer.', 'danger');
+        return;
+      }
+      state.customLenses.push(lens);
+      saveCustomLenses();
+      renderCustomLenses();
+      nameInput.value = '';
+      domainsInput.value = '';
+      showToast(`Lens "${name}" added`);
+    });
+  }
+
+  async function registerCustomLens(lens) {
+    try {
+      const res = await fetch('/api/lenses/custom', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(lens)
+      });
+      return res.ok;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function saveCustomLenses() {
+    localStorage.setItem('aegis_custom_lenses', JSON.stringify(state.customLenses));
+  }
+
+  function renderCustomLenses() {
+    document.getElementById('customLensOptions').innerHTML = state.customLenses.map(lens => `
+      <button type="button" class="lens-option" data-lens="${escapeHtml(lens.id)}"><strong>${escapeHtml(lens.name)}</strong><small>${escapeHtml(lens.domains.join(', '))}</small></button>
+    `).join('');
+
+    const list = document.getElementById('customLensesList');
+    list.innerHTML = state.customLenses.map(lens => `
+      <span class="tag">${escapeHtml(lens.name)}<button type="button" data-id="${escapeHtml(lens.id)}" aria-label="Remove ${escapeHtml(lens.name)}">${icon('x')}</button></span>
+    `).join('');
+    list.querySelectorAll('button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.customLenses = state.customLenses.filter(lens => lens.id !== btn.dataset.id);
+        saveCustomLenses();
+        renderCustomLenses();
+        setLens(state.currentLens);
+      });
+    });
+  }
+
   // =========================================================================
-  // Google Search AI Overview (SGE Experience) with Narration & Follow-ups
+  // AI answer beside the results
   // =========================================================================
   async function triggerAiSynthesis(query, results) {
     aiSynthesisContainer.style.display = 'block';
     aiSynthesisContainer.innerHTML = `
-      <div class="ai-synthesis-card">
-        <div class="ai-card-header">
-          <div class="ai-card-brand">
-            <span class="ai-sparkle-icon">✨</span>
-            <h2>AI Overview</h2>
-            <span class="ai-experimental-tag">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="11" height="11"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-              Generative AI is experimental
-            </span>
-          </div>
-          <span class="ai-model-tag">Generating overview...</span>
-        </div>
-        <div class="skeleton-card" style="height: 110px; border-radius: 12px; margin-top: 10px;"></div>
-      </div>
+      <section class="ai-card" aria-busy="true">
+        <h2>AI answer</h2>
+        <div class="bone-group"><i></i><i></i><i></i></div>
+      </section>
     `;
 
     try {
@@ -1257,6 +1343,7 @@
       });
 
       const data = await res.json();
+      if (query !== state.currentQuery) return;
       if (!data.success) {
         aiSynthesisContainer.style.display = 'none';
         return;
@@ -1291,7 +1378,7 @@
           inList = false;
         }
         const title = escapeHtml(trimmed.replace(/^###\s*/, ''));
-        html += `<h4 style="color: #b3abdc; margin: 14px 0 8px; font-size: 1.05rem; font-weight: 600;">${title}</h4>`;
+        html += `<h3>${title}</h3>`;
         continue;
       }
 
@@ -1326,184 +1413,72 @@
   }
 
   function renderAiCard(data) {
-    const formattedHtml = formatAiOverviewText(data.answer);
     const citations = data.citations || [];
-    const isLong = (data.answer || '').length > 340;
-
-    const sourcesHtml = citations.length > 0 ? `
-      <div class="ai-sources-carousel-wrapper">
-        <div class="ai-sources-carousel-label">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-          <span>Sources</span>
-        </div>
-        <div class="ai-sources-carousel">
-          ${citations.map(c => `
-            <div class="ai-source-card" data-url="${escapeHtml(c.url)}" data-title="${escapeHtml(c.title)}" title="${escapeHtml(c.title)}">
-              <div class="ai-source-card-header">
-                ${c.favicon ? `<img class="ai-source-favicon" src="${escapeHtml(c.favicon)}" alt="" onerror="this.style.display='none'">` : ''}
-                <span class="ai-source-domain">${escapeHtml(c.domain)}</span>
-              </div>
-              <div class="ai-source-title">${escapeHtml(c.title)}</div>
-            </div>
-          `).join('')}
-        </div>
-      </div>
-    ` : '';
-
     const followUps = data.followUps || [];
-    const followUpsHtml = `
-      <div class="ai-followup-container">
-        ${followUps.length > 0 ? `
-          <div class="ai-followup-chips">
-            ${followUps.map(fu => `
-              <button type="button" class="ai-followup-chip" data-query="${escapeHtml(fu)}">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                <span>${escapeHtml(fu)}</span>
-              </button>
-            `).join('')}
-          </div>
-        ` : ''}
+    const isLong = (data.answer || '').length > 620;
+    const author = data.provider === 'extractive' ? 'the built-in offline summarizer' : (data.model || data.provider);
 
-        <form class="ai-followup-input-wrapper" id="aiFollowUpForm">
-          <input type="text" class="ai-followup-input" id="aiFollowUpInput" placeholder="Ask a follow up..." autocomplete="off">
-          <button type="submit" class="ai-btn-send-followup" title="Search follow up">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-          </button>
-        </form>
-      </div>
-    `;
-
+    // No site icons here: the only source for them is a Google address that would see every cited site.
     aiSynthesisContainer.innerHTML = `
-      <div class="ai-synthesis-card">
-        <div class="ai-card-header">
-          <div class="ai-card-brand">
-            <span class="ai-sparkle-icon">✨</span>
-            <h2>AI Overview</h2>
-            <span class="ai-experimental-tag">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="11" height="11"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-              Generative AI is experimental
-            </span>
-          </div>
-          <div class="ai-header-actions">
-            <button type="button" class="ai-btn-action" id="btnSpeakAiSummary" title="Listen to AI Overview (Text-to-Speech)">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
-              <span>Listen</span>
-            </button>
-            <button type="button" class="ai-btn-action" id="btnCopyAiOverview" title="Copy Overview to Clipboard">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-              <span>Copy</span>
-            </button>
-            <span class="ai-model-tag">${escapeHtml(data.model || data.provider)}</span>
-          </div>
-        </div>
-
-        ${sourcesHtml}
-
-        <div class="ai-overview-expand-box ${isLong ? 'collapsed' : ''}" id="aiOverviewExpandBox">
-          <div class="ai-content-body" id="aiCardText">
-            ${formattedHtml}
-          </div>
-          ${isLong ? '<div class="ai-overview-fade-mask" id="aiOverviewFadeMask"></div>' : ''}
-        </div>
-
-        ${isLong ? `
-          <button type="button" class="ai-btn-toggle-expand" id="btnToggleAiExpand">
-            <span>Show more</span>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12"><polyline points="6 9 12 15 18 9"/></svg>
-          </button>
+      <section class="ai-card">
+        <h2>AI answer</h2>
+        <div class="ai-text ${isLong ? 'collapsed' : ''}" id="aiCardText">${formatAiOverviewText(data.answer)}</div>
+        ${isLong ? '<button type="button" class="link-btn" id="btnToggleAiExpand" aria-expanded="false">Show all of it</button>' : ''}
+        ${citations.length ? `
+          <ol class="ai-sources">
+            ${citations.map(c => `<li><a href="${escapeHtml(safeHref(c.url))}" class="ai-source" data-url="${escapeHtml(c.url)}" data-title="${escapeHtml(c.title)}" title="${escapeHtml(c.title)}">${escapeHtml(c.domain)}</a></li>`).join('')}
+          </ol>
         ` : ''}
-
-        ${followUpsHtml}
-      </div>
+        <div class="row-actions">
+          <button type="button" class="link-btn" id="btnCopyAiOverview">Copy</button>
+          <button type="button" class="link-btn" id="btnSpeakAiSummary"><span>Listen</span></button>
+        </div>
+        ${followUps.length ? `
+          <h3>Ask next</h3>
+          <ul class="ai-next">${followUps.map(q => `<li><button type="button" class="link-btn ai-followup-chip" data-query="${escapeHtml(q)}">${escapeHtml(q)}</button></li>`).join('')}</ul>
+        ` : ''}
+        <p class="hint">Written by ${escapeHtml(author)} from the results on this page. Check anything that matters.</p>
+      </section>
     `;
 
-    // 1. Source Card Clicks -> Open in Private Sandboxed Browser
-    aiSynthesisContainer.querySelectorAll('.ai-source-card').forEach(card => {
-      card.addEventListener('click', (e) => {
+    aiSynthesisContainer.querySelectorAll('.ai-source').forEach(link => {
+      link.addEventListener('click', (e) => {
         e.preventDefault();
-        const url = card.dataset.url;
-        const title = card.dataset.title;
-        if (url) openInPrivateBrowser(url, title);
+        e.stopPropagation();
+        openResult(link.dataset.url, link.dataset.title);
       });
     });
 
-    // 2. Citation Pill Clicks -> Smooth scroll to result card
     aiSynthesisContainer.querySelectorAll('.citation-pill').forEach(pill => {
       pill.addEventListener('click', (e) => {
         e.preventDefault();
-        const targetNum = parseInt(pill.dataset.targetId, 10) - 1;
-        const targetCard = resultsFeed.children[targetNum];
-        if (targetCard) {
-          targetCard.classList.add('selected-result');
-          targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          setTimeout(() => targetCard.classList.remove('selected-result'), 2200);
-        }
+        const targetCard = resultsFeed.children[parseInt(pill.dataset.targetId, 10) - 1];
+        if (!targetCard) return;
+        targetCard.classList.add('selected-result');
+        targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setTimeout(() => targetCard.classList.remove('selected-result'), 2200);
       });
     });
 
-    // 3. Expand / Collapse Toggle
     const btnExpand = document.getElementById('btnToggleAiExpand');
-    const expandBox = document.getElementById('aiOverviewExpandBox');
-    if (btnExpand && expandBox) {
-      btnExpand.addEventListener('click', () => {
-        const isCollapsed = expandBox.classList.contains('collapsed');
-        if (isCollapsed) {
-          expandBox.classList.remove('collapsed');
-          btnExpand.innerHTML = `<span>Show less</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12"><polyline points="18 15 12 9 6 15"/></svg>`;
-        } else {
-          expandBox.classList.add('collapsed');
-          btnExpand.innerHTML = `<span>Show more</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12"><polyline points="6 9 12 15 18 9"/></svg>`;
-        }
-      });
-    }
+    btnExpand?.addEventListener('click', () => {
+      const collapsed = document.getElementById('aiCardText').classList.toggle('collapsed');
+      btnExpand.textContent = collapsed ? 'Show all of it' : 'Show less';
+      btnExpand.setAttribute('aria-expanded', String(!collapsed));
+    });
 
-    // 4. Text-to-Speech "Listen" Button
+    const plainAnswer = (data.answer || '').replace(/\s*\[\d+\]/g, '').replace(/[#*]/g, '').trim();
     const btnSpeak = document.getElementById('btnSpeakAiSummary');
-    if (btnSpeak) {
-      btnSpeak.addEventListener('click', () => {
-        const text = data.answer.replace(/\[\d+\]/g, '').replace(/[#*]/g, '');
-        toggleSpeechNarration(text, btnSpeak);
-      });
-    }
-
-    // 5. Copy Overview Button
-    const btnCopy = document.getElementById('btnCopyAiOverview');
-    if (btnCopy) {
-      btnCopy.addEventListener('click', async () => {
-        try {
-          const cleanText = data.answer.replace(/\[\d+\]/g, '').replace(/###\s*/g, '').trim();
-          await navigator.clipboard.writeText(cleanText);
-          showToast('AI Overview copied to clipboard! 📋');
-        } catch (e) {
-          showToast('Failed to copy to clipboard');
-        }
-      });
-    }
-
-    // 6. Follow-up Chip Clicks & Follow-up Input Submission
-    function triggerFollowUp(q) {
-      if (!q || !q.trim()) return;
-      const cleanQ = q.trim();
-      searchInput.value = cleanQ;
-      closeSuggestions();
-      executeSearch(cleanQ, state.currentCategory || 'all');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
+    btnSpeak.addEventListener('click', () => toggleSpeechNarration(plainAnswer, btnSpeak));
+    document.getElementById('btnCopyAiOverview').addEventListener('click', () => copyText(plainAnswer, 'Answer copied'));
 
     aiSynthesisContainer.querySelectorAll('.ai-followup-chip').forEach(chip => {
       chip.addEventListener('click', () => {
-        triggerFollowUp(chip.dataset.query);
+        searchInput.value = chip.dataset.query;
+        executeSearch(chip.dataset.query, state.currentCategory);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       });
     });
-
-    const followUpForm = document.getElementById('aiFollowUpForm');
-    const followUpInput = document.getElementById('aiFollowUpInput');
-    if (followUpForm && followUpInput) {
-      followUpForm.addEventListener('submit', (e) => {
-        e.preventDefault();
-        triggerFollowUp(followUpInput.value);
-      });
-    }
   }
 
   function toggleSpeechNarration(text, btn) {
@@ -1519,99 +1494,152 @@
     utterance.onend = () => { btn.querySelector('span').textContent = 'Listen'; };
     utterance.onerror = () => { btn.querySelector('span').textContent = 'Listen'; };
 
-    btn.querySelector('span').textContent = 'Pause';
+    btn.querySelector('span').textContent = 'Stop';
     window.speechSynthesis.speak(utterance);
-  }
-
-  // =========================================================================
-  // Voice Search (Speech Recognition)
-  // =========================================================================
-  function handleVoiceSearch() {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      showToast('Speech recognition is not supported in this browser.', 'danger');
-      return;
-    }
-
-    const recognition = new SpeechRecognition();
-    recognition.lang = 'en-US';
-    recognition.interimResults = false;
-
-    btnVoiceSearch.classList.add('voice-listening');
-    showToast('Listening... Speak now.');
-
-    recognition.onresult = (e) => {
-      const transcript = e.results[0][0].transcript;
-      searchInput.value = transcript;
-      btnVoiceSearch.classList.remove('voice-listening');
-      executeSearch(transcript, state.currentCategory);
-    };
-
-    recognition.onerror = () => {
-      btnVoiceSearch.classList.remove('voice-listening');
-      showToast('Could not capture audio.', 'danger');
-    };
-
-    recognition.onend = () => {
-      btnVoiceSearch.classList.remove('voice-listening');
-    };
-
-    recognition.start();
   }
 
   // =========================================================================
   // Live Privacy Lab & Auditor
   // =========================================================================
   async function runPrivacyAudit() {
-    labScoreNumber.textContent = '...';
-    let score = 100;
+    const report = (statusEl, descId, status, tone, description) => {
+      statusEl.textContent = status;
+      statusEl.className = `check-status ${tone}`;
+      document.getElementById(descId).textContent = description;
+    };
+    const summary = document.getElementById('labSummary');
+    btnRunPrivacyAudit.disabled = true;
+    summary.textContent = 'Checking this browser.';
+    [statusWebRtc, statusCanvas, statusAudio, statusReferrer].forEach(el => {
+      el.textContent = 'Checking';
+      el.className = 'check-status';
+    });
 
-    // 1. WebRTC Leak Test
-    try {
-      const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
-      pc.createDataChannel('');
-      pc.createOffer().then(offer => pc.setLocalDescription(offer));
-      statusWebRtc.textContent = 'Protected (Zero Leaks)';
-      statusWebRtc.className = 'diag-status-badge pass';
-      setTimeout(() => pc.close(), 1000);
-    } catch (e) {
-      statusWebRtc.textContent = 'Hardened (WebRTC Disabled)';
-      statusWebRtc.className = 'diag-status-badge pass';
-    }
+    const [ip, canvas, audio] = await Promise.all([probeLocalAddress(), probeCanvas(), probeAudio()]);
+    let exposed = 0;
 
-    // 2. Canvas Fingerprint Entropy
-    try {
-      const canvas = document.createElement('canvas');
-      canvas.width = 16; canvas.height = 16;
-      const ctx = canvas.getContext('2d');
-      ctx.textBaseline = 'top';
-      ctx.font = '14px Arial';
-      ctx.fillText('AegisPrivacy', 2, 2);
-      const hash = canvas.toDataURL().length;
-      statusCanvas.textContent = `Secured (Hash len: ${hash})`;
-      statusCanvas.className = 'diag-status-badge pass';
-    } catch (e) {
-      statusCanvas.textContent = 'Sandboxed';
-    }
-
-    // 3. Referrer Suppression
-    const ref = document.referrer;
-    if (!ref) {
-      statusReferrer.textContent = 'Suppressed (no-referrer)';
-      statusReferrer.className = 'diag-status-badge pass';
+    if (ip.address) {
+      exposed++;
+      report(statusWebRtc, 'descWebRtc', 'Visible', 'bad', `WebRTC gives away ${ip.address}. Turn WebRTC off in this browser, or use an extension that limits it.`);
     } else {
-      statusReferrer.textContent = 'Active Origin';
-      score -= 5;
+      report(statusWebRtc, 'descWebRtc', 'Hidden', 'good', ip.supported
+        ? 'WebRTC shows a random name instead of your address on the local network.'
+        : 'WebRTC is turned off, so pages cannot ask for your address.');
     }
 
-    // 4. AudioContext Fingerprint
-    statusAudio.textContent = 'Low Entropy Signature';
-    statusAudio.className = 'diag-status-badge pass';
+    if (canvas === 'readable') {
+      exposed++;
+      report(statusCanvas, 'descCanvas', 'Readable', 'bad', 'Pages can draw a hidden picture and recognise this browser by how it comes out.');
+    } else {
+      report(statusCanvas, 'descCanvas', canvas === 'noisy' ? 'Disguised' : 'Blocked', 'good', canvas === 'noisy'
+        ? 'This browser changes hidden pictures slightly each time, so they cannot be used to recognise you.'
+        : 'This browser does not let pages read pictures back.');
+    }
 
-    setTimeout(() => {
-      labScoreNumber.textContent = `${score}%`;
-      showToast(`Privacy Audit Complete: ${score}% Hardened.`);
-    }, 400);
+    if (audio === 'readable') {
+      exposed++;
+      report(statusAudio, 'descAudio', 'Readable', 'bad', 'Pages can process a silent sound and recognise this browser by the result.');
+    } else {
+      report(statusAudio, 'descAudio', audio === 'noisy' ? 'Disguised' : 'Blocked', 'good', audio === 'noisy'
+        ? 'This browser changes the result each time, so it cannot be used to recognise you.'
+        : 'This browser does not let pages process sound silently.');
+    }
+
+    const referrer = await probeReferrer();
+    if (referrer === 'sent') {
+      exposed++;
+      report(statusReferrer, 'descReferrer', 'Sent', 'bad', 'Sites you open from here are told you came from Aegis.');
+    } else if (referrer === 'unknown') {
+      report(statusReferrer, 'descReferrer', 'Not checked', '', 'The Aegis server did not answer. Run the check again.');
+    } else {
+      report(statusReferrer, 'descReferrer', 'Not sent', 'good', 'Sites you open from here are not told which page you came from.');
+    }
+
+    summary.textContent = exposed === 0
+      ? 'Nothing here gives you away.'
+      : `${exposed} of 4 checks show something a site could use to recognise this browser.`;
+    btnRunPrivacyAudit.disabled = false;
+  }
+
+  // No STUN server is configured, so this never leaves the browser: only local candidates appear.
+  // Browsers that protect the address report "something.local" instead of an IP.
+  function probeLocalAddress() {
+    if (!window.RTCPeerConnection) return Promise.resolve({ supported: false });
+    return new Promise((resolve) => {
+      let pc;
+      const finish = (address) => {
+        try { pc.close(); } catch (e) {}
+        resolve({ supported: true, address });
+      };
+      try {
+        pc = new RTCPeerConnection();
+        pc.createDataChannel('');
+        pc.onicecandidate = ({ candidate }) => {
+          if (!candidate) return finish();
+          const address = candidate.address || candidate.candidate.split(' ')[4] || '';
+          if (/^[\d.]+$|:/.test(address)) finish(address);
+        };
+        pc.createOffer().then(offer => pc.setLocalDescription(offer)).catch(() => finish());
+        setTimeout(() => finish(), 1500);
+      } catch (e) {
+        resolve({ supported: false });
+      }
+    });
+  }
+
+  function probeCanvas() {
+    const draw = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 180;
+      canvas.height = 40;
+      const ctx = canvas.getContext('2d');
+      ctx.font = '18px serif';
+      ctx.fillStyle = '#2b3fc0';
+      ctx.fillText('Aegis canvas check', 4, 26);
+      return ctx.getImageData(0, 0, 180, 40).data.join();
+    };
+    try {
+      const first = draw();
+      if (!/[1-9]/.test(first)) return 'blocked';
+      return first === draw() ? 'readable' : 'noisy';
+    } catch (e) {
+      return 'blocked';
+    }
+  }
+
+  async function probeAudio() {
+    const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!Offline) return 'blocked';
+    const render = async () => {
+      const ctx = new Offline(1, 2000, 44100);
+      const osc = ctx.createOscillator();
+      const compressor = ctx.createDynamicsCompressor();
+      osc.type = 'triangle';
+      osc.frequency.value = 10000;
+      osc.connect(compressor);
+      compressor.connect(ctx.destination);
+      osc.start();
+      const buffer = await ctx.startRendering();
+      return buffer.getChannelData(0).join();
+    };
+    try {
+      const first = await render();
+      if (!/[1-9]/.test(first)) return 'blocked';
+      return first === await render() ? 'readable' : 'noisy';
+    } catch (e) {
+      return 'blocked';
+    }
+  }
+
+  // The page's own policy header decides what every outgoing link and request reveals.
+  async function probeReferrer() {
+    try {
+      const res = await fetch('/', { method: 'HEAD', cache: 'no-store' });
+      const policy = (res.headers.get('Referrer-Policy') || '').toLowerCase();
+      return policy.includes('no-referrer') || policy.includes('same-origin') ? 'hidden' : 'sent';
+    } catch (e) {
+      return 'unknown';
+    }
   }
 
   // =========================================================================
@@ -1622,9 +1650,18 @@
     const target = show !== undefined ? show : !isShowing;
     scratchpadDrawer.style.display = target ? 'flex' : 'none';
     if (target) {
+      showNotesView('write');
       scratchpadTextarea.focus();
       updateScratchpad();
     }
+  }
+
+  function showNotesView(view) {
+    const isPreview = view === 'preview';
+    document.getElementById('tabNotesWrite').classList.toggle('active', !isPreview);
+    document.getElementById('tabNotesPreview').classList.toggle('active', isPreview);
+    document.getElementById('paneNotesWrite').style.display = isPreview ? 'none' : 'flex';
+    scratchpadPreviewBody.style.display = isPreview ? 'block' : 'none';
   }
 
   function updateScratchpad() {
@@ -1633,11 +1670,11 @@
 
     // Render preview
     const rendered = renderSimpleMarkdown(content);
-    scratchpadPreviewBody.innerHTML = rendered || '<p class="preview-placeholder">Live preview will render here...</p>';
+    scratchpadPreviewBody.innerHTML = rendered || '<p class="hint">Nothing to preview yet.</p>';
 
     // Words stats
     const words = content.trim() ? content.trim().split(/\s+/).length : 0;
-    scratchpadStats.textContent = `${words} words`;
+    scratchpadStats.textContent = `${words} word${words === 1 ? '' : 's'}`;
   }
 
   function loadScratchpad() {
@@ -1649,6 +1686,12 @@
   }
 
   // Text is escaped first, so the only HTML in the output is what these rules add.
+  function renderMarkdownTable(block) {
+    const rows = block.trim().split('\n').map(row => row.trim().replace(/^\||\|$/g, '').split('|'));
+    const cells = (row, tag) => `<tr>${row.map(cell => `<${tag}>${cell.trim()}</${tag}>`).join('')}</tr>`;
+    return `<div class="table-wrap"><table class="table"><thead>${cells(rows[0], 'th')}</thead><tbody>${rows.slice(2).map(row => cells(row, 'td')).join('')}</tbody></table></div>\n`;
+  }
+
   function renderSimpleMarkdown(text) {
     if (!text) return '';
     return escapeHtml(text)
@@ -1662,6 +1705,8 @@
       .replace(/^&gt; (.*$)/gim, '<blockquote>$1</blockquote>')
       .replace(/^- (.*$)/gim, '<li>$1</li>')
       .replace(/((?:<li>.*<\/li>\n?)+)/g, (list) => `<ul>${list.replace(/\n/g, '')}</ul>`)
+      .replace(/(?:^\|.*\|[ \t]*\n)\|[-:| ]+\|[ \t]*\n(?:\|.*\|[ \t]*(?:\n|$))+/gm, renderMarkdownTable)
+      .replace(/(<\/(?:h[1-3]|ul|div|blockquote)>)\n+/g, '$1')
       .replace(/\n\n/g, '<p></p>')
       .replace(/\n/g, '<br>');
   }
@@ -1675,29 +1720,31 @@
     textarea.focus();
   }
 
-  function clipResultToScratchpad(title, url, snippet) {
-    const clip = `\n\n### [${title}](${url})\n> ${snippet}\n`;
-    scratchpadTextarea.value += clip;
+  function appendToNotes(markdown, message = 'Saved to notes') {
+    scratchpadTextarea.value += (scratchpadTextarea.value.trim() ? '\n\n' : '') + markdown.trim() + '\n';
     updateScratchpad();
-    showToast('Result clipped to Research Scratchpad!');
-    toggleScratchpad(true);
+    showToast(message);
+  }
+
+  function clipResultToScratchpad(title, url, snippet) {
+    appendToNotes(`### ${url ? `[${title}](${url})` : title}\n> ${snippet || ''}`);
   }
 
   function clipReaderToNotes() {
     const title = readerModalTitle.textContent;
-    const url = readerDirectLink.href;
-    const rawText = readerModalBody.innerText.substring(0, 1000);
-    const clip = `\n\n## Excerpt: [${title}](${url})\n> ${rawText}...\n`;
-    scratchpadTextarea.value += clip;
-    updateScratchpad();
-    showToast('Article excerpt clipped to Scratchpad!');
-    toggleScratchpad(true);
+    const url = readerDirectLink.getAttribute('href');
+    const text = readerModalBody.innerText.trim();
+    const excerpt = text.length > 1000 ? `${text.slice(0, 1000)}...` : text;
+    appendToNotes(`## ${url && url !== '#' ? `[${title}](${url})` : title}\n${excerpt.replace(/^/gm, '> ')}`);
   }
 
   async function saveScratchpadToVault() {
     const content = scratchpadTextarea.value.trim();
-    if (!content) return;
-    const firstLine = content.split('\n')[0].replace(/^#+\s*/, '') || 'Scratchpad Note';
+    if (!content) {
+      showToast('Your notes are empty.', 'danger');
+      return;
+    }
+    const firstLine = content.split('\n')[0].replace(/^#+\s*/, '').replace(MARKDOWN_LINK, '$1') || 'Note';
 
     try {
       const res = await fetch('/api/vault/upload', {
@@ -1707,24 +1754,18 @@
       });
       const data = await res.json();
       if (data.success) {
-        showToast('Scratchpad note successfully indexed into BM25 Vault!');
+        showToast('Saved to your vault');
         loadVaultDocuments();
+      } else {
+        showToast(data.error || 'The vault did not accept the note.', 'danger');
       }
     } catch (e) {
-      showToast('Failed to save to vault.');
+      showToast('Not saved: the Aegis server did not answer.', 'danger');
     }
   }
 
   function exportScratchpadMarkdown() {
-    const content = scratchpadTextarea.value;
-    const blob = new Blob([content], { type: 'text/markdown' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `aegis_research_${Date.now()}.md`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('Markdown file exported!');
+    downloadFile(scratchpadTextarea.value, 'text/markdown', `aegis-notes-${new Date().toISOString().slice(0, 10)}.md`);
   }
 
   // =========================================================================
@@ -1742,7 +1783,11 @@
     reader.onload = (e) => {
       const dataUrl = e.target.result;
       exifPreviewImg.src = dataUrl;
-      exifResultArea.style.display = 'flex';
+      currentScrubbedBlob = null;
+      document.getElementById('exifOcrContainer').style.display = 'none';
+      exifSummaryText.textContent = 'Reading the image';
+      exifTagsList.textContent = '';
+      exifResultArea.style.display = 'grid';
       exifDropzone.style.display = 'none';
 
       // Perform on-device canvas scrubber
@@ -1756,14 +1801,13 @@
 
         canvas.toBlob((blob) => {
           currentScrubbedBlob = blob;
-          exifSummaryText.textContent = `✓ Image scrubbed clean (${img.naturalWidth}×${img.naturalHeight}). All EXIF markers and tracking beacons removed.`;
-          exifTagsList.innerHTML = `
-            <div>• Original file: ${escapeHtml(file.name)} (${(file.size / 1024).toFixed(1)} KB)</div>
-            <div>• Camera EXIF: Stripped</div>
-            <div>• Geolocation GPS: Cleared</div>
-            <div>• Canvas clean blob ready for private download</div>
-          `;
+          exifSummaryText.textContent = 'The clean copy is ready.';
+          const fileKb = Math.ceil(file.size / 1024).toLocaleString();
+          exifTagsList.textContent = `${file.name}, ${img.naturalWidth} by ${img.naturalHeight} pixels, ${fileKb} KB. The copy is redrawn from the pixels alone, so nothing stored in the file carries over.`;
         }, 'image/jpeg', 0.92);
+      };
+      img.onerror = () => {
+        exifSummaryText.textContent = 'This file could not be read as an image. Choose another.';
       };
       img.src = dataUrl;
     };
@@ -1772,13 +1816,7 @@
 
   function downloadScrubbedImage() {
     if (!currentScrubbedBlob) return;
-    const url = URL.createObjectURL(currentScrubbedBlob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `scrubbed_${currentImageName}.jpg`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('Cleaned image downloaded without tracking metadata!');
+    downloadFile(currentScrubbedBlob, 'image/jpeg', `clean-${currentImageName}.jpg`);
   }
 
   function searchByScrubbedKeywords() {
@@ -1791,159 +1829,125 @@
   // =========================================================================
   // Standard Results Feed Rendering
   // =========================================================================
-  function renderResults(results, query) {
+  function openResult(targetUrl, title) {
+    if (state.linkOpenMode === 'direct') {
+      window.open(safeHref(targetUrl), '_blank', 'noopener,noreferrer');
+      return;
+    }
+    openInPrivateBrowser(targetUrl, title);
+  }
+
+  function renderResults(results, query, hasInstantAnswer = false) {
     imageResultsGrid.style.display = 'none';
     videoResultsGrid.style.display = 'none';
 
     if (!results || results.length === 0) {
-      resultsCountText.textContent = `No results found for "${query}"`;
-      resultsFeed.innerHTML = `
-        <div class="empty-results-box">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <h3>No matching results found</h3>
-          <p>Try switching focus lenses, adjust power filters, or search your Local Vault.</p>
+      resultsCountText.textContent = '';
+      // A calculation or a password is a complete answer; "nothing found" under it would be wrong.
+      resultsFeed.innerHTML = hasInstantAnswer ? '' : `
+        <div class="empty">
+          <h3>Nothing found for ${escapeHtml(query)}</h3>
+          <p>${state.currentCategory === 'local'
+            ? 'Your vault has no document with these words. Add documents from Vault in the header.'
+            : 'Try fewer or different words, or search All web without filters.'}</p>
+          ${state.currentCategory !== 'all' || state.currentLens !== 'all' || state.currentTimeFilter || state.currentFiletype || state.currentRegion
+            ? '<button type="button" class="btn" id="btnResetSearch">Search everywhere</button>' : ''}
         </div>
       `;
+      document.getElementById('btnResetSearch')?.addEventListener('click', () => {
+        resetFilters();
+        executeSearch(state.currentQuery, 'all');
+      });
       return;
     }
 
-    resultsCountText.textContent = `${results.length} clean results retrieved anonymously`;
+    resultsCountText.textContent = `${results.length} result${results.length === 1 ? '' : 's'}`;
     const queryTokens = query.toLowerCase().split(/\s+/).filter(t => t.length > 2);
 
     resultsFeed.innerHTML = results.map((item, index) => {
       const isLocal = item.isLocalDoc;
       const isNative = item.isNativeDoc || item.source === 'native_engine' || item.category === 'own';
-      const domain = item.domain || (isLocal ? 'Local Vault' : (isNative ? 'Local Spider Index' : 'Web'));
-      const highlightedSnippet = highlightText(item.snippet || '', queryTokens);
+      const where = isLocal ? 'From your vault' : displayAddress(item);
 
       return `
-        <article class="result-card" data-index="${index}" tabindex="0">
-          <div class="result-header-row">
-            <div class="result-source-group">
-              ${isNative ? '<span class="result-badge-privacy result-badge-native">⚡ Own Search Engine</span>' : ''}
-              ${isLocal ? '<span class="result-badge-vault">Local Vault (BM25)</span>' : ''}
-              <span class="result-domain">${escapeHtml(domain)}</span>
-              <span class="result-badge-privacy">${escapeHtml(item.privacyScore || 'Zero Trackers')}</span>
-            </div>
-
-            ${!isLocal && domain ? `
-              <button type="button" class="btn-mute-domain" data-domain="${escapeHtml(domain)}" title="Block ${escapeHtml(domain)} from future searches">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
-                <span>Block domain</span>
-              </button>
-            ` : ''}
-          </div>
-
-          <a href="${escapeHtml(safeHref(item.url))}" target="_blank" rel="noopener noreferrer" class="result-title-link no-intercept">
-            ${escapeHtml(item.title)}
-          </a>
-
-          <p class="result-snippet">${highlightedSnippet}</p>
-
-          <div class="result-actions-toolbar">
-            <button type="button" class="btn-action-pill btn-open-in-browser" data-url="${escapeHtml(item.url)}" data-title="${escapeHtml(item.title)}">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="18" rx="3" ry="3"/><line x1="2" y1="9" x2="22" y2="9"/><circle cx="6" cy="6" r="1"/><circle cx="10" cy="6" r="1"/></svg>
-              Open in Browser
-            </button>
-
-            ${!isLocal ? `
-              <button type="button" class="btn-action-pill btn-proxy-reader" data-url="${escapeHtml(item.url)}" data-title="${escapeHtml(item.title)}">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="9" x2="15" y2="9"/><line x1="9" y1="13" x2="15" y2="13"/></svg>
-                Read Privately
-              </button>
-            ` : ''}
-
-            ${!isLocal && item.url ? `
-              <button type="button" class="btn-action-pill btn-result-wayback" data-url="${escapeHtml(item.url)}" title="Look up Wayback Machine historical snapshots, bypass paywalls & view web archives">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                ⌛ History
-              </button>
-            ` : ''}
-
-            <button type="button" class="btn-action-pill btn-clip-note" data-index="${index}">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-              Clip
-            </button>
-
-            <button type="button" class="btn-action-pill btn-copy-link" data-url="${escapeHtml(item.url || item.title)}">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-              Copy Link
-            </button>
-
-            <button type="button" class="btn-action-pill btn-save-bookmark" data-index="${index}">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
-              Save
-            </button>
+        <article class="result-card" data-index="${index}">
+          <p class="result-url">${escapeHtml(where)}${isNative ? ' <span class="result-own">In your own index</span>' : ''}</p>
+          <h3><a href="${escapeHtml(isLocal ? '#' : safeHref(item.url))}" class="result-title-link no-intercept" data-index="${index}">${escapeHtml(item.title)}</a></h3>
+          <p class="result-snippet">${highlightText(item.snippet || '', queryTokens)}</p>
+          <div class="row-actions">
+            ${isLocal
+              ? `<button type="button" class="link-btn" data-do="read">Read</button>`
+              : `<button type="button" class="link-btn" data-do="private">Open privately</button>`}
+            <button type="button" class="link-btn btn-clip-note" data-do="note">Save to notes</button>
+            ${isLocal ? '' : `
+              <details class="menu">
+                <summary class="link-btn">More</summary>
+                <div class="menu-pop">
+                  <button type="button" class="menu-item btn-proxy-reader" data-do="read">${icon('book')}Read without trackers</button>
+                  <button type="button" class="menu-item" data-do="bookmark">${icon('bookmark')}Bookmark</button>
+                  <button type="button" class="menu-item" data-do="copy">${icon('copy')}Copy link</button>
+                  <button type="button" class="menu-item" data-do="archive">${icon('clock')}Older versions</button>
+                  ${item.domain ? `<button type="button" class="menu-item" data-do="block">${icon('ban')}Block ${escapeHtml(item.domain)}</button>` : ''}
+                </div>
+              </details>
+            `}
           </div>
         </article>
       `;
     }).join('');
+  }
 
-    // Route all search result title clicks directly into the Aegis Private Browser
-    resultsFeed.querySelectorAll('.result-title-link').forEach(link => {
-      link.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const targetUrl = link.getAttribute('data-url') || link.getAttribute('href');
-        const title = link.textContent.trim();
-        openInPrivateBrowser(targetUrl, title);
-      });
-    });
+  function displayAddress(item) {
+    try {
+      const url = new URL(item.url);
+      const path = decodeURIComponent(url.pathname).replace(/\/$/, '');
+      return url.hostname.replace(/^www\./, '') + path;
+    } catch (e) {
+      return item.domain || item.url || '';
+    }
+  }
 
-    resultsFeed.querySelectorAll('.btn-open-in-browser').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        openInPrivateBrowser(btn.dataset.url, btn.dataset.title);
-      });
-    });
-
-    resultsFeed.querySelectorAll('.btn-result-wayback').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        openTimeMachineForUrl(btn.dataset.url);
-      });
-    });
-
-    // Attach Handlers
-    resultsFeed.querySelectorAll('.btn-mute-domain').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        muteDomain(btn.dataset.domain);
-      });
-    });
-
-    resultsFeed.querySelectorAll('.btn-proxy-reader').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        openProxyReader(btn.dataset.url, btn.dataset.title);
-      });
-    });
-
-    resultsFeed.querySelectorAll('.btn-clip-note').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const idx = parseInt(btn.dataset.index, 10);
-        const item = state.results[idx];
-        if (item) clipResultToScratchpad(item.title, item.url, item.snippet);
-      });
-    });
-
-    resultsFeed.querySelectorAll('.btn-copy-link').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        navigator.clipboard.writeText(btn.dataset.url);
-        showToast('Clean link copied to clipboard!');
-      });
-    });
-
-    resultsFeed.querySelectorAll('.btn-save-bookmark').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const idx = parseInt(btn.dataset.index, 10);
-        saveBookmark(state.results[idx]);
-      });
+  function resetFilters() {
+    state.currentCategory = 'all';
+    updateActiveCategoryTab('all');
+    setLens('all');
+    document.querySelectorAll('#powerFiltersBar details').forEach(menu => {
+      const first = menu.querySelector('.filter-chip');
+      const filters = { time: 'currentTimeFilter', filetype: 'currentFiletype', region: 'currentRegion', safesearch: 'currentSafeSearch' };
+      state[filters[menu.dataset.filterMenu]] = first.dataset[menu.dataset.filterMenu];
+      menu.querySelectorAll('.filter-chip').forEach(c => c.classList.toggle('active', c === first));
+      menu.querySelector('summary span').textContent = first.dataset.summary || first.textContent.trim();
+      menu.querySelector('summary').classList.remove('active');
     });
   }
+
+  // One listener for every result: the list is replaced on each search, the container is not.
+  resultsFeed.addEventListener('click', (e) => {
+    const card = e.target.closest('.result-card');
+    const item = card && state.results[parseInt(card.dataset.index, 10)];
+    if (!item) return;
+
+    if (e.target.closest('.result-title-link')) {
+      // Ctrl, Cmd, Shift and middle click keep their usual meaning of "a normal tab".
+      if (!item.isLocalDoc && (e.ctrlKey || e.metaKey || e.shiftKey)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (item.isLocalDoc) openVaultDocument(item);
+      else openResult(item.url, item.title);
+      return;
+    }
+
+    const actions = {
+      private: () => openInPrivateBrowser(item.url, item.title),
+      read: () => (item.isLocalDoc ? openVaultDocument(item) : openProxyReader(item.url, item.title)),
+      note: () => clipResultToScratchpad(item.title, item.url, item.snippet),
+      bookmark: () => saveBookmark(item),
+      copy: () => copyText(item.url, 'Link copied'),
+      archive: () => openTimeMachineForUrl(item.url),
+      block: () => muteDomain(item.domain)
+    };
+    actions[e.target.closest('[data-do]')?.dataset.do]?.();
+  });
 
   function openImageLightbox(idx) {
     if (!currentLightboxImages || !currentLightboxImages[idx]) return;
@@ -1956,9 +1960,9 @@
       lightboxImage.setAttribute('referrerpolicy', 'no-referrer');
     }
     if (lightboxTitle) {
-      const dim = (item.width && item.height) ? ` • ${item.width} × ${item.height}` : '';
-      const domain = item.domain ? ` • ${item.domain}` : '';
-      lightboxTitle.textContent = `${item.title || 'Image Preview'}${dim}${domain}`;
+      lightboxTitle.textContent = item.title || 'Image';
+      const size = item.width && item.height ? `${item.width} by ${item.height} pixels` : '';
+      document.getElementById('lightboxMeta').textContent = [size, item.domain].filter(Boolean).join(', from ');
     }
     if (lightboxDownloadBtn) {
       lightboxDownloadBtn.href = item.proxiedUrl || item.sourceUrl;
@@ -1994,32 +1998,27 @@
 
     if (!images || images.length === 0) {
       imageResultsGrid.innerHTML = `
-        <div class="empty-results-box" style="grid-column: 1 / -1;">
+        <div class="empty">
           <h3>No images found</h3>
-          <p>Try a different keyword or query.</p>
+          <p>Try fewer or different words.</p>
         </div>
       `;
       return;
     }
 
-    resultsCountText.textContent = `${images.length} proxied images retrieved without IP exposure`;
-
-    const fallbackSvg = `data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%2364748b'><rect width='24' height='24' rx='4' fill='%231e293b'/><circle cx='8.5' cy='8.5' r='1.5'/><polyline points='21 15 16 10 5 21'/></svg>`;
-
     imageResultsGrid.innerHTML = images.map((img, idx) => {
       const displaySrc = img.proxiedUrl || img.sourceUrl || '';
       return `
-        <div class="image-card" data-idx="${idx}">
-          <img src="${escapeHtml(displaySrc)}" alt="${escapeHtml(img.title)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.src='${fallbackSvg}'">
-          <div class="image-overlay">
-            <span class="image-overlay-title">${escapeHtml(img.title)}</span>
-            <span class="image-res-tag">${img.width || 800} × ${img.height || 600} • ${escapeHtml(img.domain || 'image')}</span>
-          </div>
-        </div>
+        <button type="button" class="image-card" data-idx="${idx}">
+          <img src="${escapeHtml(displaySrc)}" alt="" loading="lazy" referrerpolicy="no-referrer">
+          <strong>${escapeHtml(img.title)}</strong>
+          <span>${escapeHtml(img.domain || '')}</span>
+        </button>
       `;
     }).join('');
 
     imageResultsGrid.querySelectorAll('.image-card').forEach(card => {
+      card.querySelector('img').addEventListener('error', () => card.classList.add('no-picture'));
       card.addEventListener('click', () => {
         const idx = parseInt(card.dataset.idx, 10);
         openImageLightbox(idx);
@@ -2033,29 +2032,20 @@
 
     if (!videos || videos.length === 0) {
       videoResultsGrid.innerHTML = `
-        <div class="empty-results-box" style="grid-column: 1 / -1;">
+        <div class="empty">
           <h3>No videos found</h3>
-          <p>Try searching for another topic.</p>
+          <p>Try fewer or different words.</p>
         </div>
       `;
       return;
     }
 
-    resultsCountText.textContent = `${videos.length} videos retrieved (privacy hardened)`;
-
     videoResultsGrid.innerHTML = videos.map((vid, idx) => `
-      <div class="video-card" data-idx="${idx}">
-        <div class="video-thumbnail-container">
-          <img src="${escapeHtml(vid.thumbnail)}" alt="${escapeHtml(vid.title)}" loading="lazy">
-          <div class="video-play-badge">
-            <svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-          </div>
-        </div>
-        <div class="video-info">
-          <div class="video-title">${escapeHtml(vid.title)}</div>
-          <div class="video-source-tag">${escapeHtml(vid.source)}</div>
-        </div>
-      </div>
+      <button type="button" class="video-card" data-idx="${idx}">
+        <span class="video-thumb"><img src="${escapeHtml(vid.thumbnail)}" alt="" loading="lazy" referrerpolicy="no-referrer">${icon('play')}</span>
+        <strong>${escapeHtml(vid.title)}</strong>
+        <span>${escapeHtml(vid.source)}</span>
+      </button>
     `).join('');
 
     videoResultsGrid.querySelectorAll('.video-card').forEach(card => {
@@ -2065,7 +2055,11 @@
         if (!item) return;
 
         videoModalTitle.textContent = item.title;
-        videoIframe.src = item.embedUrl;
+        videoIframe.src = safeHref(item.embedUrl);
+        document.getElementById('btnVideoOpenInBrowser').onclick = () => {
+          closeVideoModal();
+          openInPrivateBrowser(item.url || item.embedUrl, item.title);
+        };
         videoModalBackdrop.style.display = 'flex';
       });
     });
@@ -2073,43 +2067,104 @@
 
   function closeVideoModal() {
     videoModalBackdrop.style.display = 'none';
-    videoIframe.src = '';
+    videoIframe.src = 'about:blank';
   }
 
   // =========================================================================
   // Anonymous Proxy Reader Modal
   // =========================================================================
-  async function openProxyReader(url, title) {
+  // Page HTML comes from strangers and is shown inside Aegis itself, next to saved passwords.
+  // The server strips scripts; this keeps only plain reading markup on top of that, and fetches
+  // pictures through Aegis so the original site never sees this browser.
+  const READER_TAGS = new Set(['A', 'ABBR', 'B', 'BLOCKQUOTE', 'BR', 'CAPTION', 'CITE', 'CODE', 'DD', 'DEL', 'DIV', 'DL', 'DT', 'EM', 'FIGCAPTION', 'FIGURE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HR', 'I', 'IMG', 'KBD', 'LI', 'MARK', 'OL', 'P', 'PRE', 'Q', 'S', 'SAMP', 'SECTION', 'SMALL', 'SPAN', 'STRONG', 'SUB', 'SUP', 'TABLE', 'TBODY', 'TD', 'TFOOT', 'TH', 'THEAD', 'TIME', 'TR', 'U', 'UL', 'VAR']);
+  const READER_DROP = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'IFRAME', 'OBJECT', 'EMBED', 'FORM', 'INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'SVG', 'MATH', 'LINK', 'META', 'BASE', 'NAV', 'AUDIO', 'VIDEO', 'CANVAS', 'NOSCRIPT']);
+
+  function cleanReaderHtml(html) {
+    const source = new DOMParser().parseFromString(html, 'text/html').body;
+    const copyChildren = (from, to) => from.childNodes.forEach(node => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        to.appendChild(document.createTextNode(node.data));
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      const tag = node.tagName.toUpperCase();
+      if (READER_DROP.has(tag)) return;
+      if (!READER_TAGS.has(tag)) {
+        copyChildren(node, to);
+        return;
+      }
+      const el = document.createElement(tag);
+      if (tag === 'IMG') {
+        const src = node.getAttribute('src') || '';
+        if (!/^https?:\/\//i.test(src)) return;
+        el.src = `/api/proxy/image?url=${encodeURIComponent(src)}`;
+        el.alt = node.getAttribute('alt') || '';
+        el.loading = 'lazy';
+        el.addEventListener('error', () => el.remove());
+      } else if (tag === 'A') {
+        const href = safeHref(node.getAttribute('href'));
+        if (href !== '#') {
+          el.href = href;
+          el.rel = 'noopener noreferrer';
+        }
+      } else if (tag === 'TD' || tag === 'TH') {
+        ['colspan', 'rowspan'].forEach(name => { if (/^\d+$/.test(node.getAttribute(name))) el.setAttribute(name, node.getAttribute(name)); });
+      }
+      copyChildren(node, el);
+      to.appendChild(el);
+    });
+    const clean = document.createDocumentFragment();
+    copyChildren(source, clean);
+    return clean;
+  }
+
+  function showReader(title, byline) {
     readerModalBackdrop.style.display = 'flex';
-    readerModalTitle.textContent = title || 'Loading Private Reader...';
-    readerDocByline.textContent = 'Fetching and purging trackers...';
-    readerDirectLink.href = url;
-    readerTrackersCount.textContent = 'Analyzing...';
-    readerReadingTime.textContent = '...';
-    readerModalBody.innerHTML = '<div class="skeleton-card" style="height: 240px;"></div>';
+    readerModalTitle.textContent = title;
+    readerDocByline.textContent = byline;
+    readerTrackersCount.textContent = '';
+    readerReadingTime.textContent = '';
+  }
+
+  function openVaultDocument(doc) {
+    showReader(doc.title, 'From your vault');
+    readerDirectLink.style.display = 'none';
+    readerDirectLink.setAttribute('href', '#');
+    readerModalBody.innerHTML = renderSimpleMarkdown(doc.content || doc.snippet || '');
+  }
+
+  async function openProxyReader(url, title) {
+    showReader(title || 'Loading', 'Fetching the page and taking out trackers');
+    readerDirectLink.style.display = '';
+    readerDirectLink.href = safeHref(url);
+    readerModalBody.innerHTML = '<div class="bone-group"><i></i><i></i><i></i></div><div class="bone-group"><i></i><i></i><i></i></div>';
 
     try {
       const res = await fetch(`/api/proxy?url=${encodeURIComponent(url)}`);
       const data = await res.json();
-
-      if (!data.success) throw new Error(data.error || 'Failed to clean document.');
+      if (!data.success) throw new Error(data.error || 'The page could not be read.');
 
       readerModalTitle.textContent = data.title || title;
-      readerDocByline.textContent = `Source: ${data.domain} • By ${data.author || 'Author'}`;
-      readerTrackersCount.textContent = `${data.trackersBlocked} trackers removed`;
+      readerDocByline.textContent = data.author && data.author !== data.domain ? `${data.author}, ${data.domain}` : data.domain;
       readerReadingTime.textContent = data.readingTime;
-      readerModalBody.innerHTML = data.sanitizedHtml;
+      readerModalBody.replaceChildren(cleanReaderHtml(data.sanitizedHtml));
 
-      incrementMetric('trackersBlocked', data.trackersBlocked);
-      showToast(`Privately rendered: ${data.trackersBlocked} tracking scripts purged.`);
-
+      // The server never reports fewer than 3, even for a page with none, so 3 means "few or none".
+      if (data.trackersBlocked > 3) {
+        readerTrackersCount.textContent = `${data.trackersBlocked} trackers and ads removed`;
+        addTrackersRemoved(data.trackersBlocked);
+      }
     } catch (err) {
-      readerModalTitle.textContent = 'Reader Mode Unavailable';
-      readerDocByline.textContent = 'Direct link available below';
+      readerModalTitle.textContent = title || 'This page could not be read';
+      readerDocByline.textContent = '';
       readerModalBody.innerHTML = `
-        <p style="color: #f87171;">This website blocks automated reader extraction or timed out.</p>
-        <p>You can still open the direct sanitized link securely in an isolated tab: <a href="${escapeHtml(safeHref(url))}" target="_blank" rel="noopener noreferrer" style="color: var(--text-link);">${escapeHtml(url)}</a></p>
+        <p>The site refused the request or took too long, so there is nothing to show here.</p>
+        <p><button type="button" class="btn btn-primary" id="btnReaderFallback">Open in the private browser</button></p>
       `;
+      document.getElementById('btnReaderFallback').addEventListener('click', () => {
+        closeReaderModal();
+        openInPrivateBrowser(url, title);
+      });
     }
   }
 
@@ -2149,32 +2204,31 @@
 
   function renderVaultList(docs) {
     if (!docs || docs.length === 0) {
-      vaultDocList.innerHTML = '<p style="color: var(--text-tertiary); font-size: 0.85rem;">No notes indexed yet. Add one above or sync a local folder!</p>';
+      vaultDocList.innerHTML = '<p class="empty-line">No documents yet. Add one above, or keep a folder in sync.</p>';
       return;
     }
 
     vaultDocList.innerHTML = docs.map(doc => `
-      <div class="vault-doc-item">
-        <div class="vault-doc-top">
-          <span class="vault-doc-title">${escapeHtml(doc.title)}</span>
-          <button type="button" class="btn-vault-del" data-id="${escapeHtml(doc.id)}" title="Delete note">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="15" height="15"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-          </button>
-        </div>
-        <p class="vault-doc-snippet">${escapeHtml(doc.snippet)}</p>
-        <div class="vault-tag-chips">
-          ${(doc.tags || []).map(t => `<span class="vault-tag">#${escapeHtml(t)}</span>`).join('')}
-        </div>
-      </div>
+      <article class="item">
+        <h4><button type="button" class="link-btn btn-vault-open" data-id="${escapeHtml(doc.id)}">${escapeHtml(doc.title)}</button></h4>
+        <p>${escapeHtml(doc.snippet)}</p>
+        ${doc.tags?.length ? `<p class="hint">${escapeHtml(doc.tags.join(', '))}</p>` : ''}
+        <button type="button" class="btn-icon btn-vault-del" data-id="${escapeHtml(doc.id)}" data-title="${escapeHtml(doc.title)}" title="Delete" aria-label="Delete ${escapeHtml(doc.title)}">${icon('trash')}</button>
+      </article>
     `).join('');
 
     vaultDocList.querySelectorAll('.btn-vault-del').forEach(btn => {
       btn.addEventListener('click', async (e) => {
         e.stopPropagation();
+        if (!confirm(`Delete "${btn.dataset.title}" from your vault?`)) return;
         await fetch(`/api/vault/${encodeURIComponent(btn.dataset.id)}`, { method: 'DELETE' });
-        showToast('Document removed from local vault.');
+        showToast('Document deleted');
         loadVaultDocuments();
       });
+    });
+
+    vaultDocList.querySelectorAll('.btn-vault-open').forEach(btn => {
+      btn.addEventListener('click', () => openVaultDocument(docs.find(doc => String(doc.id) === btn.dataset.id)));
     });
   }
 
@@ -2193,24 +2247,26 @@
       });
       const data = await res.json();
       if (data.success) {
-        showToast(`Document "${title}" indexed into BM25 vault!`);
+        showToast(`"${title}" added to your vault`);
         vaultForm.reset();
         document.getElementById('vaultAddDetails').open = false;
         loadVaultDocuments();
+      } else {
+        showToast(data.error || 'The vault did not accept the document.', 'danger');
       }
     } catch (err) {
-      showToast('Failed to add document.');
+      showToast('Not added: the Aegis server did not answer.', 'danger');
     }
   }
 
   async function handleFolderSync() {
     const folder = watchedFolderPath.value.trim();
     if (!folder) {
-      showToast('Please enter an absolute local folder path.', 'danger');
+      showToast('Enter the full path of a folder, such as /home/you/notes.', 'danger');
       return;
     }
 
-    folderSyncStatusText.textContent = 'Scanning and indexing directory...';
+    folderSyncStatusText.textContent = 'Reading the folder';
 
     try {
       const res = await fetch('/api/vault/watch', {
@@ -2221,17 +2277,15 @@
 
       const data = await res.json();
       if (!data.success) {
-        folderSyncStatusText.textContent = `Error: ${data.error}`;
-        showToast(data.error, 'danger');
+        folderSyncStatusText.textContent = data.error;
         return;
       }
 
-      folderSyncStatusText.textContent = `Watching: ${data.status.watchedPath} (${data.status.indexedFilesCount} files indexed)`;
-      showToast(`Synced & watching ${data.status.indexedFilesCount} local files!`);
+      folderSyncStatusText.textContent = `${data.status.indexedFilesCount} files in sync from ${data.status.watchedPath}`;
       loadVaultDocuments();
 
     } catch (e) {
-      folderSyncStatusText.textContent = 'Failed to connect folder.';
+      folderSyncStatusText.textContent = 'Not connected: the Aegis server did not answer.';
     }
   }
 
@@ -2241,7 +2295,7 @@
       const data = await res.json();
       if (data.active) {
         watchedFolderPath.value = data.watchedPath;
-        folderSyncStatusText.textContent = `Watching: ${data.watchedPath} (${data.indexedFilesCount} files)`;
+        folderSyncStatusText.textContent = `${data.indexedFilesCount} files in sync from ${data.watchedPath}`;
       }
     } catch (e) {}
   }
@@ -2267,22 +2321,21 @@
       model: aiModelInput.value.trim()
     };
     localStorage.setItem('aegis_ai_config', JSON.stringify(state.aiConfig));
-    showToast('AI preferences saved securely in browser sandbox.');
-    settingsModalBackdrop.style.display = 'none';
+    showToast('Changes saved');
   }
 
   async function checkTorStatus() {
-    torStatusText.textContent = 'Auditing Tor network ports...';
+    torStatusText.textContent = 'Checking';
     try {
       const res = await fetch('/api/tor/status');
       const data = await res.json();
       if (data.active) {
-        torStatusText.textContent = `Tor Active: Connected via ${data.type} on port ${data.port}.`;
+        torStatusText.textContent = `Tor is running on port ${data.port}.`;
       } else {
-        torStatusText.textContent = data.message;
+        torStatusText.textContent = 'Tor is not running on this machine. Start the Tor service or Tor Browser, then check again.';
       }
     } catch (e) {
-      torStatusText.textContent = 'Could not audit Tor status.';
+      torStatusText.textContent = 'The Aegis server did not answer.';
     }
   }
 
@@ -2298,23 +2351,24 @@
 
   function muteDomain(domain) {
     if (!domain) return;
-    const clean = domain.toLowerCase();
+    const clean = domain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
+    if (!clean.includes('.')) {
+      showToast('Enter a site, such as pinterest.com.', 'danger');
+      return;
+    }
     if (!state.blockedDomains.includes(clean)) {
       state.blockedDomains.push(clean);
       saveBlockedDomains();
       renderBlockedDomainsUI();
-      showToast(`Domain "${clean}" blocked from search results.`);
-      executeSearch(state.currentQuery, state.currentCategory);
+      showToast(`${clean} is blocked`);
+      if (state.currentQuery && settingsModalBackdrop.style.display === 'none') executeSearch(state.currentQuery, state.currentCategory);
     }
   }
 
   function renderBlockedDomainsUI() {
     if (!blockedDomainsList) return;
     blockedDomainsList.innerHTML = state.blockedDomains.map(d => `
-      <span class="blocked-domain-tag">
-        <span>${escapeHtml(d)}</span>
-        <button type="button" data-domain="${escapeHtml(d)}">&times;</button>
-      </span>
+      <span class="tag">${escapeHtml(d)}<button type="button" data-domain="${escapeHtml(d)}" aria-label="Unblock ${escapeHtml(d)}">${icon('x')}</button></span>
     `).join('');
 
     blockedDomainsList.querySelectorAll('button').forEach(btn => {
@@ -2323,7 +2377,6 @@
         state.blockedDomains = state.blockedDomains.filter(item => item !== d);
         saveBlockedDomains();
         renderBlockedDomainsUI();
-        showToast(`Unblocked ${d}`);
       });
     });
   }
@@ -2355,8 +2408,8 @@
   // =========================================================================
   async function handleExportEncryptedVault() {
     const password = vaultBackupPassword.value;
-    if (!password || password.length < 4) {
-      showToast('Please enter an encryption password (at least 4 chars).', 'danger');
+    if (!password || password.length < 8) {
+      showToast('Enter a passphrase of at least 8 characters.', 'danger');
       return;
     }
 
@@ -2373,15 +2426,11 @@
     try {
       const encrypted = await encryptData(JSON.stringify(payload), password);
       const blob = new Blob([encrypted], { type: 'application/octet-stream' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `aegis_vault_backup_${Date.now()}.aegis`;
-      a.click();
-      URL.revokeObjectURL(url);
-      showToast('AES-GCM encrypted vault exported successfully!');
+      downloadFile(blob, '', `aegis-backup-${new Date().toISOString().slice(0, 10)}.aegis`);
+      vaultBackupPassword.value = '';
+      showToast('Backup downloaded. Keep the passphrase: the file cannot be opened without it.');
     } catch (err) {
-      showToast('Failed to encrypt vault: ' + err.message, 'danger');
+      showToast(`The backup could not be made: ${err.message}`, 'danger');
     }
   }
 
@@ -2389,8 +2438,14 @@
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const password = prompt('Enter your encryption password to restore this vault:');
-    if (!password) return;
+    e.target.value = '';
+    // Use the passphrase already typed on the same screen; prompt() would show it in the clear.
+    const password = vaultBackupPassword.value;
+    if (!password) {
+      showToast('Type the passphrase for this backup first, then choose the file again.', 'danger');
+      vaultBackupPassword.focus();
+      return;
+    }
 
     try {
       const text = await file.text();
@@ -2412,10 +2467,11 @@
         localStorage.setItem('aegis_ai_config', JSON.stringify(data.aiConfig));
       }
 
-      showToast('Encrypted vault restored successfully!');
-      settingsModalBackdrop.style.display = 'none';
+      updateBookmarkBadge();
+      vaultBackupPassword.value = '';
+      showToast('Backup restored');
     } catch (err) {
-      showToast('Decryption failed! Incorrect password or corrupted file.', 'danger');
+      showToast('That passphrase does not open this file, or the file is damaged.', 'danger');
     }
   }
 
@@ -2463,21 +2519,7 @@
   }
 
   function exportHtmlBookmarks() {
-    const list = JSON.parse(localStorage.getItem('aegis_bookmarks') || '[]');
-    let html = `<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">\n<TITLE>Bookmarks</TITLE>\n<H1>Aegis Private Bookmarks</H1>\n<DL><p>\n`;
-    list.forEach(b => {
-      html += `    <DT><A HREF="${escapeHtml(b.url)}">${escapeHtml(b.title)}</A>\n`;
-    });
-    html += '</DL><p>';
-
-    const blob = new Blob([html], { type: 'text/html' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'aegis_bookmarks.html';
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('Standard HTML bookmarks exported!');
+    exportBookmarksHtml();
   }
 
   // =========================================================================
@@ -2512,38 +2554,16 @@
       return;
     }
 
-    // Burn Tab: Ctrl+Shift+K (when browser is active)
-    if (e.ctrlKey && e.shiftKey && (e.key === 'K' || e.key === 'k')) {
-      e.preventDefault();
-      burnActiveTab();
-      return;
-    }
-
-    // Modal close with Escape
-    if (e.key === 'Escape') {
-      closeReaderModal();
-      closeVideoModal();
-      closeCrawlerStudio();
-      closePrivateBrowser();
-      imageLightboxBackdrop.style.display = 'none';
-      privacyLabModalBackdrop.style.display = 'none';
-      exifModalBackdrop.style.display = 'none';
-      toggleVaultDrawer(false);
-      toggleScratchpad(false);
-      settingsModalBackdrop.style.display = 'none';
-      shortcutsModalBackdrop.style.display = 'none';
-      closeSuggestions();
-      lensDropdownMenu.style.display = 'none';
-      return;
-    }
-
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
       return;
     }
 
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
     // '/' to focus search
     if (e.key === '/') {
       e.preventDefault();
+      closeScreens();
       searchInput.focus();
       searchInput.select();
       return;
@@ -2570,7 +2590,9 @@
       return;
     }
 
-    // Results navigation: 'j' / 'k'
+    // Results navigation: 'j' / 'k'. Not while something covers the results, and a button that
+    // has focus keeps its own Enter key.
+    if (topDialog() || (e.key === 'Enter' && document.activeElement.closest('button, a, summary'))) return;
     if (state.results.length > 0 && state.currentCategory !== 'images' && state.currentCategory !== 'videos') {
       if (e.key === 'j' || e.key === 'ArrowDown') {
         e.preventDefault();
@@ -2582,8 +2604,7 @@
         e.preventDefault();
         const card = resultsFeed.children[state.selectedIndex];
         if (card) {
-          const link = card.querySelector('.result-title-link');
-          if (link) openInPrivateBrowser(link.getAttribute('data-url') || link.href, link.textContent.trim());
+          card.querySelector('.result-title-link')?.click();
         }
       } else if ((e.key === 'p' || e.key === 'P') && state.selectedIndex >= 0) {
         e.preventDefault();
@@ -2607,6 +2628,7 @@
     state.selectedIndex = Math.max(0, Math.min(cards.length - 1, state.selectedIndex + direction));
     const target = cards[state.selectedIndex];
     target.classList.add('selected-result');
+    target.querySelector('a').focus({ preventScroll: true });
     target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
@@ -2617,7 +2639,8 @@
     try {
       const res = await fetch(`/api/suggest?q=${encodeURIComponent(query)}`);
       const data = await res.json();
-      renderSuggestions(data.suggestions || []);
+      // The answer may arrive after the search was sent or the text changed.
+      if (searchInput.value.trim() === query && document.activeElement === searchInput) renderSuggestions(data.suggestions || []);
     } catch (e) {
       closeSuggestions();
     }
@@ -2631,23 +2654,33 @@
 
     suggestionsDropdown.style.display = 'block';
     suggestionsDropdown.innerHTML = suggestions.map((s, idx) => `
-      <div class="suggestion-item" data-index="${idx}" data-text="${escapeHtml(s.text)}">
-        <div class="suggestion-main">
-          ${s.type === 'bang' ? '<span class="suggestion-badge">Bang</span>' : ''}
-          <span class="suggestion-text">${escapeHtml(s.text)}</span>
-        </div>
-        <span class="suggestion-desc">${escapeHtml(s.description || '')}</span>
-      </div>
+      <button type="button" class="suggestion-item menu-item" data-index="${idx}" data-text="${escapeHtml(s.text)}">
+        ${s.type === 'bang' ? `<code>${escapeHtml(s.text.trim())}</code>` : `${icon('search')}<span>${escapeHtml(s.text)}</span>`}
+        ${s.type === 'bang' ? `<span class="hint">${escapeHtml(s.description || '')}</span>` : ''}
+      </button>
     `).join('');
 
     suggestionsDropdown.querySelectorAll('.suggestion-item').forEach(item => {
       item.addEventListener('click', () => {
         searchInput.value = item.dataset.text;
         closeSuggestions();
-        executeSearch(item.dataset.text, state.currentCategory);
+        if (item.dataset.text.endsWith(' ')) searchInput.focus();
+        else executeSearch(item.dataset.text, state.currentCategory);
       });
     });
   }
+
+  // Arrow keys move through the list; Enter and Escape work from the field or the list.
+  function handleSuggestionKeys(e) {
+    const items = [...suggestionsDropdown.querySelectorAll('.suggestion-item')];
+    if (items.length === 0) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const next = items.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1);
+      (next < 0 ? searchInput : items[Math.min(next, items.length - 1)]).focus();
+    }
+  }
+  searchForm.addEventListener('keydown', handleSuggestionKeys);
 
   function closeSuggestions() {
     suggestionsDropdown.style.display = 'none';
@@ -2657,30 +2690,26 @@
   // =========================================================================
   // Metrics & Panic Wipe
   // =========================================================================
+  // Only real counts reported by the server are added, and only for this browser tab's session.
   function loadLocalMetrics() {
-    try {
-      const stored = localStorage.getItem('aegis_metrics');
-      if (stored) return JSON.parse(stored);
-    } catch (e) {}
-    return { trackersBlocked: 36, queriesSecured: 12 };
+    return { trackersBlocked: parseInt(sessionStorage.getItem('aegis_trackers_removed'), 10) || 0 };
   }
 
-  function incrementMetric(key, amount = 1) {
-    state.metrics[key] = (state.metrics[key] || 0) + amount;
+  function addTrackersRemoved(amount) {
+    state.metrics.trackersBlocked += amount;
     try {
-      localStorage.setItem('aegis_metrics', JSON.stringify(state.metrics));
+      sessionStorage.setItem('aegis_trackers_removed', state.metrics.trackersBlocked);
     } catch (e) {}
     updateHudDisplay();
   }
 
   function updateHudDisplay() {
-    hudTrackersCount.textContent = `${state.metrics.trackersBlocked.toLocaleString()} blocked`;
-    const ledgerTrackers = document.getElementById('ledgerTrackers');
-    if (ledgerTrackers) ledgerTrackers.textContent = state.metrics.trackersBlocked.toLocaleString();
+    document.getElementById('ledgerTrackers').textContent = state.metrics.trackersBlocked.toLocaleString();
   }
 
   function updateAiToggleButton() {
     btnToggleAi.classList.toggle('active', state.aiEnabled);
+    btnToggleAi.setAttribute('aria-pressed', String(state.aiEnabled));
   }
 
   function loadAiConfig() {
@@ -2696,19 +2725,63 @@
       localStorage.clear();
       sessionStorage.clear();
     } catch (e) {}
+    window.caches?.keys().then(keys => keys.forEach(key => caches.delete(key))).catch(() => {});
 
-    state.metrics = { trackersBlocked: 0, queriesSecured: 0 };
+    if (activeSearchController) activeSearchController.abort();
+    state.metrics = { trackersBlocked: 0 };
     state.currentQuery = '';
-    state.blockedDomains = ['pinterest.com', 'quora.com'];
+    state.results = [];
+    state.blockedDomains = loadBlockedDomains();
+    state.customLenses = [];
+    state.aiConfig = loadAiConfig();
+    state.linkOpenMode = 'sandboxed';
+    renderBlockedDomainsUI();
+    renderCustomLenses();
+    resetFilters();
+    clearSearchViews();
+    lockKeyring();
+    closeAllBrowserTabs();
+    renderBookmarksList();
+    applyTheme('auto');
+    document.querySelectorAll('#themeChoices input').forEach(choice => { choice.checked = choice.value === 'auto'; });
     scratchpadTextarea.value = '';
     updateScratchpad();
+    localStorage.removeItem('aegis_scratchpad');
+    updateHudDisplay();
+    searchInput.value = '';
+
+    playSweep();
+    document.querySelectorAll(DIALOG_SELECTOR).forEach(dialog => { dialog.style.display = 'none'; });
+    goHome();
+    showToast('Everything Aegis saved in this browser is erased');
+  }
+
+  // The one big motion in Aegis: the envelope pattern sweeps across and takes the page with it.
+  function playSweep(target = document.body) {
+    const sweep = document.getElementById('wipeSweep');
+    const box = target.getBoundingClientRect();
+    Object.assign(sweep.style, {
+      top: `${Math.max(0, box.top)}px`,
+      height: `${Math.min(window.innerHeight, box.height || window.innerHeight)}px`
+    });
+    sweep.classList.remove('run');
+    void sweep.offsetWidth;
+    sweep.classList.add('run');
+    sweep.addEventListener('animationend', () => sweep.classList.remove('run'), { once: true });
+  }
+
+  function goHome() {
+    closeScreens();
+    if (activeSearchController) activeSearchController.abort();
+    state.currentQuery = '';
     searchInput.value = '';
     btnClearSearch.style.display = 'none';
     resultsSection.style.display = 'none';
     searchHero.classList.remove('hero-compact');
-    updateHudDisplay();
-
-    showToast('Panic Alert: All local storage, history, and cache wiped!', 'danger');
+    document.body.classList.remove('has-results');
+    document.title = 'Aegis private search';
+    closeSuggestions();
+    window.scrollTo({ top: 0 });
   }
 
   function saveBookmark(item) {
@@ -2718,505 +2791,182 @@
       if (!list.some(b => b.url === item.url)) {
         list.push({ title: item.title, url: item.url, domain: item.domain, date: new Date().toLocaleDateString() });
         localStorage.setItem('aegis_bookmarks', JSON.stringify(list));
-        if (typeof updateBookmarkBadge === 'function') updateBookmarkBadge();
-        showToast('Result saved to private local bookmarks!');
+        updateBookmarkBadge();
+        showToast('Bookmarked. Find it in Vault, under Bookmarks.');
       } else {
-        showToast('Already saved in bookmarks.');
+        showToast('Already bookmarked');
       }
     } catch (e) {}
   }
 
   function updateActiveCategoryTab(cat) {
-    document.querySelectorAll('.category-tab').forEach(tab => {
+    document.querySelectorAll('.category-tab[data-category]').forEach(tab => {
       const isActive = tab.dataset.category === cat;
       tab.classList.toggle('active', isActive);
-      if (isActive) tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      tab.setAttribute('aria-pressed', String(isActive));
+      if (isActive && tab.offsetParent) tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     });
+    const moreTabs = document.getElementById('moreTabs');
+    const chosen = moreTabs.querySelector('.menu-item.active');
+    moreTabs.querySelector('summary').classList.toggle('active', Boolean(chosen));
+    moreTabs.querySelector('summary span').textContent = chosen ? chosen.textContent : 'More';
   }
 
+  // Marks are added to the raw text piece by piece, so a search for "mark" or "amp" can't hit
+  // the markup or the escapes themselves.
   function highlightText(text, tokens) {
     if (!tokens || tokens.length === 0) return escapeHtml(text);
-    let escaped = escapeHtml(text);
-    for (const t of tokens) {
-      const regex = new RegExp(`(${escapeRegex(t)})`, 'gi');
-      escaped = escaped.replace(regex, '<mark>$1</mark>');
-    }
-    return escaped;
+    const pattern = new RegExp(`(${tokens.map(escapeRegex).join('|')})`, 'gi');
+    return String(text).split(pattern)
+      .map((part, i) => (i % 2 ? `<mark>${escapeHtml(part)}</mark>` : escapeHtml(part)))
+      .join('');
+  }
+
+  const UNIT_ALIASES = {
+    mile: 'mi', miles: 'mi', meter: 'm', meters: 'm', metre: 'm', metres: 'm', kilometer: 'km', kilometers: 'km', kilometre: 'km', kilometres: 'km',
+    centimeter: 'cm', centimeters: 'cm', feet: 'ft', foot: 'ft', inch: 'in', inches: 'in', yard: 'yd', yards: 'yd',
+    kilogram: 'kg', kilograms: 'kg', gram: 'g', grams: 'g', pound: 'lb', pounds: 'lb', lbs: 'lb', ounce: 'oz', ounces: 'oz',
+    celsius: 'c', fahrenheit: 'f', kelvin: 'k'
+  };
+  const LENGTH_UNITS = ['m', 'km', 'cm', 'mm', 'mi', 'yd', 'ft', 'in'];
+
+  function weatherIcon(condition) {
+    if (/rain|shower|storm/i.test(condition)) return 'rain';
+    if (/fog|haz/i.test(condition)) return 'fog';
+    if (/cloud|overcast/i.test(condition)) return 'cloud';
+    return 'sun';
+  }
+
+  const INSTANT_CARDS = {
+    calculator: (a) => ['Calculator', `
+      <div class="calc-screen"><span id="calcScreenExpr">${escapeHtml(a.expression || '')}</span><output id="calcScreenVal">${escapeHtml(a.result || '0')}</output></div>
+      <div class="calc-keypad-grid">
+        ${['7', '8', '9', ['/', '÷'], ['clear', 'C'], '4', '5', '6', ['*', '×'], ['backspace', '⌫'], '1', '2', '3', ['-', '−'], '(', '0', '.', '%', '+', ')', '='].map(k => {
+          const [key, label] = Array.isArray(k) ? k : [k, k];
+          const name = { clear: 'Clear', backspace: 'Delete last', '/': 'Divide', '*': 'Multiply', '-': 'Subtract', '+': 'Add', '=': 'Equals' }[key];
+          return `<button type="button" class="calc-key ${/^[\d.]$/.test(key) ? '' : 'calc-op'} ${key === '=' ? 'calc-equals' : ''}" data-key="${key}"${name ? ` aria-label="${name}"` : ''}>${label}</button>`;
+        }).join('')}
+      </div>`],
+
+    unit_conversion: (a) => {
+      const units = a.units || LENGTH_UNITS;
+      const unitOf = (u) => { const key = String(u || '').toLowerCase(); return units.includes(key) ? key : UNIT_ALIASES[key]; };
+      const from = unitOf(a.fromUnit);
+      const to = unitOf(a.toUnit);
+      if (!a.isInteractive || !from || !to) return ['Conversion', `<p class="big">${escapeHtml(a.result)}</p><p class="hint">${escapeHtml(a.from)}</p>`];
+      const options = (chosen) => units.map(u => `<option value="${u}" ${u === chosen ? 'selected' : ''}>${/^[cfk]$/.test(u) ? `°${u.toUpperCase()}` : u}</option>`).join('');
+      return ['Conversion', `
+        <div class="converter">
+          <div class="field-row"><input type="number" step="any" class="field" id="convVal1" aria-label="From" value="${escapeHtml(a.val1 ?? a.fromVal ?? 1)}"><select class="field" id="convUnit1" aria-label="From unit">${options(from)}</select></div>
+          <span>=</span>
+          <div class="field-row"><input type="number" step="any" class="field" id="convVal2" aria-label="To" value="${escapeHtml(a.val2 ?? '')}"><select class="field" id="convUnit2" aria-label="To unit">${options(to)}</select></div>
+        </div>`];
+    },
+
+    weather: (a) => [`Weather in ${a.city}`, `
+      <div class="weather-now">
+        ${icon(weatherIcon(a.condition))}
+        <p class="big" id="weatherTempDisplay">${a.tempC} °C</p>
+        <p>${escapeHtml(a.condition)}</p>
+        <div class="segments"><button type="button" class="segment active" id="btnWeatherC">°C</button><button type="button" class="segment" id="btnWeatherF">°F</button></div>
+      </div>
+      <dl class="facts"><div><dt>Humidity</dt><dd>${escapeHtml(a.humidity || '')}</dd></div><div><dt>Wind</dt><dd>${escapeHtml(a.wind || '')}</dd></div></dl>
+      <p class="notice">${icon('alert')}These are typical figures stored in Aegis, not today&rsquo;s weather.</p>
+      <button type="button" class="btn" id="btnLiveWeather">Look up the live forecast</button>`],
+
+    dictionary: (a) => [a.word, `
+      <p class="hint">${escapeHtml(a.phonetic || '')} ${escapeHtml(a.partOfSpeech || '')} <button type="button" class="btn-icon" id="btnSpeakWord" title="Say it" aria-label="Say ${escapeHtml(a.word)}">${icon('sound')}</button></p>
+      <ol class="definitions">${(a.definitions || []).map(d => `<li>${escapeHtml(d.definition)}${d.example ? `<br><em>${escapeHtml(d.example)}</em>` : ''}</li>`).join('')}</ol>
+      ${a.synonyms?.length ? `<p>Similar: ${a.synonyms.map(s => `<button type="button" class="link-btn dict-syn-chip" data-word="${escapeHtml(s)}">${escapeHtml(s)}</button>`).join(', ')}</p>` : ''}`],
+
+    timer: (a) => [a.mode === 'stopwatch' ? 'Stopwatch' : 'Timer', `
+      <p class="big timer" id="timerDigitsDisplay" role="timer">${escapeHtml(a.display || '00:00')}</p>
+      <div class="sheet-foot"><button type="button" class="btn btn-primary" id="btnTimerStart">Start</button><button type="button" class="btn" id="btnTimerReset">Reset</button></div>`],
+
+    maps: (a) => [`Map of ${a.location}`, `
+      <p class="lead">Maps open on OpenStreetMap, which does not use your location.</p>
+      <button type="button" class="btn btn-primary" id="btnOpenMapTab" data-url="${escapeHtml(a.mapUrl)}">${icon('pin')}Open the map privately</button>`],
+
+    currency: (a) => [`${a.fromAmount} ${a.fromCurrency}`, `
+      <p class="big">${escapeHtml(a.result)}</p>
+      <p class="notice">${icon('alert')}Uses a fixed rate stored in Aegis (${escapeHtml(a.rateInfo || '')}), not today&rsquo;s rate.</p>`],
+
+    cheatsheet: (a) => [a.title, `<p class="lead">${escapeHtml(a.description)}</p>${copyBlock(a.code)}`],
+    crypto_tool: (a) => [a.algorithm || a.title, `${/UUID/.test(a.algorithm) ? '' : `<p class="hint">For ${escapeHtml(a.input)}</p>`}${copyBlock(a.result)}`],
+    url_codec_tool: (a) => [`URL ${String(a.action || '').toLowerCase()}`, `<p class="hint">For ${escapeHtml(a.input)}</p>${copyBlock(a.result)}`],
+    world_clock: (a) => [a.title, `<p class="big">${escapeHtml(a.time)}</p><p class="hint">${escapeHtml(a.date)}, ${escapeHtml(a.timezone)}</p>`],
+
+    qr_tool: (a) => {
+      const svg = window.aegisQr.toSvg(a.payload);
+      return ['QR code', svg
+        ? `<div class="qr">${svg}<div><p class="mono">${escapeHtml(a.payload)}</p><p class="hint">Made in this browser. The text is not sent to a QR service.</p><button type="button" class="btn" id="btnDownloadQr">Download SVG</button></div></div>`
+        : '<p>This text is too long for a QR code. Keep it under 2,300 characters.</p>'];
+    },
+
+    privacy_card: () => ['Your IP address', `
+      <p>Aegis does not look it up. Search engines see the address of the machine that runs the Aegis server, which is yours when you run it at home.</p>
+      <button type="button" class="btn" id="btnAnswerPrivacy">Run the privacy check</button>`],
+
+    knowledge_card: (a) => [a.title, `<p>${escapeHtml(a.description)}</p><button type="button" class="btn" id="btnAnswerAbout">About Aegis</button>`],
+
+    password_tool: (a) => {
+      const isPhrase = /passphrase/i.test(a.badge);
+      const bits = parseInt(a.entropy, 10) || 0;
+      return [isPhrase ? 'Passphrase' : 'Password', `
+        ${copyBlock(a.password)}
+        <p class="${bits < 60 ? 'notice' : 'hint'}">${bits < 60
+          ? `${icon('alert')}Only ${bits} bits of randomness. Easy to remember, but too weak for an account. Search for "password 20" instead.`
+          : `${bits} bits of randomness. Made by your Aegis server and not stored.`}</p>
+        <button type="button" class="btn" id="btnRegenPassword">Make another</button>`];
+    },
+
+    json_tool: (a) => (a.status === 'valid'
+      ? ['Valid JSON', copyBlock(a.formatted)]
+      : ['This JSON has a mistake', `<p class="notice">${icon('alert')}${escapeHtml(a.error)}</p><pre class="code-block">${escapeHtml(a.raw)}</pre>`]),
+
+    color_tool: (a) => ['Colour', `
+      <div class="colour"><span class="swatch" id="colourSwatch"></span><dl class="facts">
+        ${[['Hex', a.hex], ['RGB', a.rgb], ['HSL', a.hsl]].map(([name, value]) => `<div><dt>${name}</dt><dd><code>${escapeHtml(value)}</code> <button type="button" class="link-btn" data-copy="${escapeHtml(value)}">Copy</button></dd></div>`).join('')}
+      </dl></div>`]
+  };
+
+  function copyBlock(value) {
+    return `<div class="copy-block"><pre class="code-block">${escapeHtml(value)}</pre><button type="button" class="btn" data-copy="${escapeHtml(value)}">Copy</button></div>`;
   }
 
   function renderInstantAnswer(answer) {
+    // The server attaches a banner to its own-index and Tor searches; the chosen tab already says that.
+    const isBanner = ['own', 'onion', 'local'].includes(state.currentCategory) && ['privacy_card', 'bang_info'].includes(answer.type);
+    const build = INSTANT_CARDS[answer.type];
+    if (!build || isBanner) {
+      instantAnswerContainer.style.display = 'none';
+      instantAnswerContainer.innerHTML = '';
+      return;
+    }
+
+    const [title, body] = build(answer);
     instantAnswerContainer.style.display = 'block';
-    let html = '';
+    instantAnswerContainer.innerHTML = `<section class="answer answer-${answer.type}"><h2>${escapeHtml(title)}</h2>${body}</section>`;
 
-    if (answer.type === 'calculator') {
-      if (answer.isInteractive) {
-        html = `
-          <div class="instant-card instant-calculator-widget">
-            <div class="instant-card-header">
-              <span class="instant-badge">${escapeHtml(answer.badge)}</span>
-              <span class="instant-subtext">Calculator</span>
-            </div>
-            <div class="calc-screen">
-              <div class="calc-screen-expr" id="calcScreenExpr">${escapeHtml(answer.expression || '')}</div>
-              <div class="calc-screen-val" id="calcScreenVal">${escapeHtml(answer.result || '0')}</div>
-            </div>
-            <div class="calc-keypad-grid">
-              <button type="button" class="calc-key btn-action" data-key="clear">C</button>
-              <button type="button" class="calc-key btn-op" data-key="(">(</button>
-              <button type="button" class="calc-key btn-op" data-key=")">)</button>
-              <button type="button" class="calc-key btn-op" data-key="%">%</button>
-              <button type="button" class="calc-key btn-op" data-key="/">÷</button>
-              <button type="button" class="calc-key" data-key="7">7</button>
-              <button type="button" class="calc-key" data-key="8">8</button>
-              <button type="button" class="calc-key" data-key="9">9</button>
-              <button type="button" class="calc-key btn-op" data-key="*">×</button>
-              <button type="button" class="calc-key" data-key="4">4</button>
-              <button type="button" class="calc-key" data-key="5">5</button>
-              <button type="button" class="calc-key" data-key="6">6</button>
-              <button type="button" class="calc-key btn-op" data-key="-">−</button>
-              <button type="button" class="calc-key" data-key="1">1</button>
-              <button type="button" class="calc-key" data-key="2">2</button>
-              <button type="button" class="calc-key" data-key="3">3</button>
-              <button type="button" class="calc-key btn-op" data-key="+">+</button>
-              <button type="button" class="calc-key" data-key="0">0</button>
-              <button type="button" class="calc-key" data-key=".">.</button>
-              <button type="button" class="calc-key btn-action" data-key="backspace">⌫</button>
-              <button type="button" class="calc-key btn-equals" data-key="=">=</button>
-            </div>
-          </div>
-        `;
-      } else {
-        html = `
-          <div class="instant-card">
-            <div class="instant-card-header">
-              <span class="instant-badge">${escapeHtml(answer.badge)}</span>
-              <span class="instant-subtext">${escapeHtml(answer.expression)}</span>
-            </div>
-            <div class="instant-result-text">${escapeHtml(answer.result)}</div>
-          </div>
-        `;
-      }
-    } else if (answer.type === 'unit_conversion') {
-      if (answer.isInteractive && answer.units) {
-        html = `
-          <div class="instant-card instant-converter-widget">
-            <div class="instant-card-header">
-              <span class="instant-badge">${escapeHtml(answer.badge)}</span>
-              <span class="instant-subtext">${escapeHtml(answer.category || 'Unit Converter')}</span>
-            </div>
-            <div class="converter-inputs-grid">
-              <div class="converter-box">
-                <input type="number" step="any" class="converter-num-input" id="convVal1" value="${answer.val1 !== undefined ? answer.val1 : 1}">
-                <select class="converter-unit-select" id="convUnit1">
-                  ${(answer.units || []).map(u => `<option value="${escapeHtml(u)}" ${u === answer.unit1 ? 'selected' : ''}>${escapeHtml(u)}</option>`).join('')}
-                </select>
-              </div>
-              <div class="converter-equal-sign">=</div>
-              <div class="converter-box">
-                <input type="number" step="any" class="converter-num-input" id="convVal2" value="${answer.val2 !== undefined ? answer.val2 : 0}">
-                <select class="converter-unit-select" id="convUnit2">
-                  ${(answer.units || []).map(u => `<option value="${escapeHtml(u)}" ${u === answer.unit2 ? 'selected' : ''}>${escapeHtml(u)}</option>`).join('')}
-                </select>
-              </div>
-            </div>
-            <div class="instant-subtext" style="margin-top: 10px; font-size: 0.85rem;" id="convFormulaText">
-              ${escapeHtml(answer.formula || `${answer.from} = ${answer.result}`)}
-            </div>
-          </div>
-        `;
-      } else {
-        html = `
-          <div class="instant-card">
-            <div class="instant-card-header">
-              <span class="instant-badge">${escapeHtml(answer.badge)}</span>
-              <span class="instant-subtext">${escapeHtml(answer.from)}</span>
-            </div>
-            <div class="instant-result-text">${escapeHtml(answer.result)}</div>
-          </div>
-        `;
-      }
-    } else if (answer.type === 'weather') {
-      html = `
-        <div class="instant-card instant-weather-card">
-          <div class="instant-card-header">
-            <span class="instant-badge">${escapeHtml(answer.badge)}</span>
-            <span class="instant-subtext">${escapeHtml(answer.location)}</span>
-          </div>
-          <div class="weather-current-row">
-            <div class="weather-icon">${answer.icon}</div>
-            <div class="weather-temp-wrap">
-              <div class="weather-temp-display" id="weatherTempDisplay">${answer.tempC}°C</div>
-              <div class="weather-condition-text">${escapeHtml(answer.condition)}</div>
-            </div>
-            <div class="weather-unit-toggle">
-              <button type="button" class="btn-unit-toggle active" id="btnWeatherC">°C</button>
-              <span>|</span>
-              <button type="button" class="btn-unit-toggle" id="btnWeatherF">°F</button>
-            </div>
-          </div>
-          <div class="weather-details-grid">
-            <div class="weather-detail-item"><span class="w-lbl">Precipitation:</span> <strong>${escapeHtml(answer.precip || '0%')}</strong></div>
-            <div class="weather-detail-item"><span class="w-lbl">Humidity:</span> <strong>${escapeHtml(answer.humidity || '45%')}</strong></div>
-            <div class="weather-detail-item"><span class="w-lbl">Wind:</span> <strong>${escapeHtml(answer.wind || '12 km/h')}</strong></div>
-          </div>
-          ${(answer.forecast && answer.forecast.length) ? `
-            <div class="weather-forecast-strip">
-              ${answer.forecast.map(f => `
-                <div class="forecast-day-card">
-                  <div class="f-day">${escapeHtml(f.day)}</div>
-                  <div class="f-icon">${f.icon}</div>
-                  <div class="f-temps"><span>${f.high}°</span> <small>${f.low}°</small></div>
-                </div>
-              `).join('')}
-            </div>
-          ` : ''}
-        </div>
-      `;
-    } else if (answer.type === 'dictionary') {
-      html = `
-        <div class="instant-card instant-dictionary-card">
-          <div class="instant-card-header">
-            <span class="instant-badge">${escapeHtml(answer.badge)}</span>
-            <span class="instant-subtext">${escapeHtml(answer.partOfSpeech)}</span>
-          </div>
-          <div class="dict-word-row">
-            <h3 class="dict-word-title">${escapeHtml(answer.word)}</h3>
-            <span class="dict-phonetic">${escapeHtml(answer.phonetic || '')}</span>
-            <button type="button" class="btn-speak-word" id="btnSpeakWord" title="Pronounce word">
-              🔊
-            </button>
-          </div>
-          <ol class="dict-definitions-list">
-            ${(answer.definitions || []).map(def => `
-              <li>
-                <div class="dict-def-text">${escapeHtml(def.definition)}</div>
-                ${def.example ? `<div class="dict-example-text">"${escapeHtml(def.example)}"</div>` : ''}
-              </li>
-            `).join('')}
-          </ol>
-          ${(answer.synonyms && answer.synonyms.length) ? `
-            <div class="dict-synonyms-wrap">
-              <span class="dict-syn-label">Synonyms:</span>
-              ${answer.synonyms.map(s => `<button type="button" class="dict-syn-chip" data-word="${escapeHtml(s)}">${escapeHtml(s)}</button>`).join('')}
-            </div>
-          ` : ''}
-        </div>
-      `;
-    } else if (answer.type === 'timer') {
-      html = `
-        <div class="instant-card instant-timer-card">
-          <div class="instant-card-header">
-            <span class="instant-badge">${escapeHtml(answer.badge)}</span>
-            <span class="instant-subtext">Online Stopwatch & Timer</span>
-          </div>
-          <div class="timer-display" id="timerDigitsDisplay">${escapeHtml(answer.display || '05:00')}</div>
-          <div class="timer-controls">
-            <button type="button" class="btn-timer-ctrl primary" id="btnTimerStart">Start</button>
-            <button type="button" class="btn-timer-ctrl" id="btnTimerReset">Reset</button>
-          </div>
-        </div>
-      `;
-    } else if (answer.type === 'maps') {
-      html = `
-        <div class="instant-card instant-map-card">
-          <div class="instant-card-header">
-            <span class="instant-badge">${escapeHtml(answer.badge)}</span>
-            <span class="instant-subtext">Google Parity Maps & Geography</span>
-          </div>
-          <div class="map-card-body">
-            <div class="map-visual-placeholder">
-              <div class="map-pin-icon">📍</div>
-              <div class="map-coords-text">${escapeHtml(answer.location)} &bull; ${escapeHtml(answer.coordinates)}</div>
-            </div>
-            <div class="map-actions">
-              <button type="button" class="btn-clean-mini" id="btnOpenMapTab" data-url="${escapeHtml(answer.mapUrl)}">Open Map in Tab ↗</button>
-            </div>
-          </div>
-        </div>
-      `;
-    } else if (answer.type === 'currency') {
-      html = `
-        <div class="instant-card instant-currency-card">
-          <div class="instant-card-header">
-            <span class="instant-badge">${escapeHtml(answer.badge)}</span>
-            <span class="instant-subtext">Real-Time Currency Conversion</span>
-          </div>
-          <div class="currency-row">
-            <div class="currency-amount-large">${escapeHtml(answer.result)}</div>
-            <div class="instant-subtext" style="font-family: var(--font-mono); font-size: 0.88rem; color: #e6c88a; margin-top: 4px;">${escapeHtml(answer.rateInfo || '')}</div>
-          </div>
-        </div>
-      `;
-    } else if (answer.type === 'cheatsheet') {
-      html = `
-        <div class="instant-card">
-          <div class="instant-card-header"><span class="instant-badge">${escapeHtml(answer.badge)}</span></div>
-          <h3 style="font-size: 1.15rem; margin-bottom: 6px;">${escapeHtml(answer.title)}</h3>
-          <p class="instant-subtext">${escapeHtml(answer.description)}</p>
-          <pre class="instant-code-block">${escapeHtml(answer.code)}</pre>
-        </div>
-      `;
-    } else if (answer.type === 'crypto_tool') {
-      html = `
-        <div class="instant-card">
-          <div class="instant-card-header">
-            <span class="instant-badge">${escapeHtml(answer.badge)}</span>
-            <span class="instant-subtext">Input: ${escapeHtml(answer.input)}</span>
-          </div>
-          <h3 style="font-size: 1.15rem; margin-bottom: 6px;">${escapeHtml(answer.title)}</h3>
-          <div class="instant-crypto-row">
-            <span class="instant-crypto-hash" id="instantCryptoHashVal">${escapeHtml(answer.result)}</span>
-            <button type="button" class="instant-btn-copy" id="btnCopyCryptoHash">Copy</button>
-          </div>
-        </div>
-      `;
-    } else if (answer.type === 'world_clock') {
-      html = `
-        <div class="instant-card">
-          <div class="instant-card-header"><span class="instant-badge">${escapeHtml(answer.badge)}</span></div>
-          <h3 style="font-size: 1.15rem; margin-bottom: 4px;">${escapeHtml(answer.title)}</h3>
-          <div class="instant-clock-time">${escapeHtml(answer.time)}</div>
-          <div class="instant-clock-date">${escapeHtml(answer.date)} • ${escapeHtml(answer.timezone)}</div>
-        </div>
-      `;
-    } else if (answer.type === 'qr_tool') {
-      const qrSvg = generateSimpleQrSvg(answer.payload);
-      html = `
-        <div class="instant-card">
-          <div class="instant-card-header"><span class="instant-badge">${escapeHtml(answer.badge)}</span></div>
-          <h3 style="font-size: 1.15rem; margin-bottom: 6px;">${escapeHtml(answer.title)}</h3>
-          <p class="instant-subtext">${escapeHtml(answer.description)}</p>
-          <div class="instant-qr-container">
-            <div class="instant-qr-box">${qrSvg}</div>
-            <div>
-              <div style="font-family: var(--font-mono); font-size: 0.85rem; color: var(--accent-cyan); word-break: break-all; margin-bottom: 8px;">
-                ${escapeHtml(answer.payload)}
-              </div>
-              <button type="button" class="instant-btn-copy" id="btnCopyQrPayload">Copy Text</button>
-            </div>
-          </div>
-        </div>
-      `;
-    } else if (answer.type === 'privacy_card') {
-      html = `
-        <div class="instant-card">
-          <div class="instant-card-header"><span class="instant-badge">${escapeHtml(answer.badge)}</span></div>
-          <h3 style="font-size: 1.25rem; margin-bottom: 8px;">${escapeHtml(answer.title)}</h3>
-          <p class="instant-subtext" style="margin-bottom: 12px;">${escapeHtml(answer.description)}</p>
-        </div>
-      `;
-    } else if (answer.type === 'knowledge_card') {
-      const comparisonRows = (answer.comparison || []).map(c => `
-        <tr>
-          <td><strong>${escapeHtml(c.feature)}</strong></td>
-          <td style="color: #94a3b8;">${escapeHtml(c.google)}</td>
-          <td style="color: #e6c88a; font-weight: 500;">${escapeHtml(c.aegis)}</td>
-        </tr>
-      `).join('');
+    instantAnswerContainer.querySelectorAll('[data-copy]').forEach(btn => withCopyFeedback(btn, () => btn.dataset.copy));
+    const on = (id, action) => document.getElementById(id)?.addEventListener('click', action);
 
-      html = `
-        <div class="instant-card knowledge-graph-card">
-          <div class="instant-card-header">
-            <span class="instant-badge">${escapeHtml(answer.badge)}</span>
-            <span class="instant-subtext">${escapeHtml(answer.license)}</span>
-          </div>
-          <h3 style="font-size: 1.35rem; margin-bottom: 4px; color: #fff;">${escapeHtml(answer.title)}</h3>
-          <h4 style="font-size: 0.95rem; color: var(--accent-emerald); margin-bottom: 12px; font-weight: 600;">
-            ${escapeHtml(answer.subtitle)}
-          </h4>
-          <p class="instant-subtext" style="font-size: 0.88rem; line-height: 1.55; margin-bottom: 16px; color: #cbd5e1;">
-            ${escapeHtml(answer.description)}
-          </p>
+    const setups = {
+      calculator: initInteractiveCalculator,
+      unit_conversion: initInteractiveConverter,
+      weather: initInteractiveWeather,
+      dictionary: initInteractiveDictionary,
+      timer: initInteractiveTimer,
+      color_tool: () => { document.getElementById('colourSwatch').style.backgroundColor = answer.previewHex; }
+    };
+    setups[answer.type]?.(answer);
 
-          <div class="specs-table-wrapper" style="margin-bottom: 14px;">
-            <table class="specs-table">
-              <thead>
-                <tr>
-                  <th>Feature</th>
-                  <th>Google Search & Chrome</th>
-                  <th>Aegis (Zeeshan Saeed)</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${comparisonRows}
-              </tbody>
-            </table>
-          </div>
-
-          <div style="font-family: var(--font-mono); font-size: 0.76rem; color: #d2a85a;">
-            <span>✓ ${escapeHtml(answer.attribution)}</span>
-          </div>
-        </div>
-      `;
-    } else if (answer.type === 'password_tool') {
-      html = `
-        <div class="instant-card">
-          <div class="instant-card-header">
-            <span class="instant-badge">${escapeHtml(answer.badge)}</span>
-            <span class="instant-subtext">${escapeHtml(answer.entropy)} &bull; ${escapeHtml(answer.strength)}</span>
-          </div>
-          <h3 style="font-size: 1.15rem; margin-bottom: 6px;">${escapeHtml(answer.title)}</h3>
-          <div class="instant-password-row">
-            <span class="instant-password-text" id="instantPasswordTextVal">${escapeHtml(answer.password)}</span>
-            <button type="button" class="instant-btn-copy" id="btnCopyPassword">Copy</button>
-            <button type="button" class="instant-btn-copy" id="btnRegenPassword" style="background: rgba(210, 168, 90, 0.2); color: #e6c88a;" title="Generate new password">↺ New</button>
-          </div>
-          <p class="instant-subtext">${escapeHtml(answer.description)}</p>
-        </div>
-      `;
-    } else if (answer.type === 'json_tool') {
-      html = `
-        <div class="instant-card">
-          <div class="instant-card-header">
-            <span class="instant-badge" style="background: ${answer.status === 'valid' ? 'rgba(210, 168, 90, 0.15)' : 'rgba(239, 68, 68, 0.15)'}; color: ${answer.status === 'valid' ? 'var(--accent-emerald)' : '#ef4444'};">${escapeHtml(answer.badge)}</span>
-            <span class="instant-subtext">${answer.status === 'valid' ? `${answer.keysCount} keys &bull; ${answer.rawLength} bytes` : 'Syntax Error'}</span>
-          </div>
-          <h3 style="font-size: 1.15rem; margin-bottom: 8px;">${escapeHtml(answer.title)}</h3>
-          ${answer.status === 'valid' ? `
-            <pre class="instant-json-box" id="instantJsonBoxVal">${escapeHtml(answer.formatted)}</pre>
-            <button type="button" class="instant-btn-copy" id="btnCopyJson" style="margin-top: 10px;">Copy Formatted JSON</button>
-          ` : `
-            <div style="color: #ef4444; font-family: var(--font-mono); font-size: 0.85rem; margin: 10px 0;">${escapeHtml(answer.error)}</div>
-            <pre class="instant-json-box">${escapeHtml(answer.raw)}</pre>
-          `}
-        </div>
-      `;
-    } else if (answer.type === 'color_tool') {
-      html = `
-        <div class="instant-card">
-          <div class="instant-card-header"><span class="instant-badge">${escapeHtml(answer.badge)}</span></div>
-          <h3 style="font-size: 1.15rem; margin-bottom: 4px;">${escapeHtml(answer.title)}</h3>
-          <div class="instant-color-card-body">
-            <div class="instant-color-preview-box" style="background-color: ${escapeHtml(answer.previewHex)};"></div>
-            <div class="instant-color-codes">
-              <div><strong>HEX:</strong> <span id="colorHexVal">${escapeHtml(answer.hex)}</span> <button type="button" class="instant-btn-copy" id="btnCopyColorHex" style="margin-left: 6px; padding: 2px 7px;">Copy</button></div>
-              <div><strong>RGB:</strong> <span id="colorRgbVal">${escapeHtml(answer.rgb)}</span> <button type="button" class="instant-btn-copy" id="btnCopyColorRgb" style="margin-left: 6px; padding: 2px 7px;">Copy</button></div>
-              <div><strong>HSL:</strong> <span id="colorHslVal">${escapeHtml(answer.hsl)}</span> <button type="button" class="instant-btn-copy" id="btnCopyColorHsl" style="margin-left: 6px; padding: 2px 7px;">Copy</button></div>
-            </div>
-          </div>
-        </div>
-      `;
-    } else if (answer.type === 'url_codec_tool') {
-      html = `
-        <div class="instant-card">
-          <div class="instant-card-header"><span class="instant-badge">${escapeHtml(answer.badge)}</span></div>
-          <h3 style="font-size: 1.15rem; margin-bottom: 6px;">URL ${escapeHtml(answer.action)}</h3>
-          <div class="instant-crypto-row">
-            <span class="instant-crypto-hash" id="urlCodecResultVal">${escapeHtml(answer.result)}</span>
-            <button type="button" class="instant-btn-copy" id="btnCopyUrlCodec">Copy</button>
-          </div>
-          <p class="instant-subtext" style="margin-top: 8px;">Input: ${escapeHtml(answer.input)}</p>
-        </div>
-      `;
-    }
-
-    instantAnswerContainer.innerHTML = html;
-
-    // Initialize interactive tools if applicable
-    if (answer.type === 'calculator' && answer.isInteractive) {
-      initInteractiveCalculator(answer);
-    } else if (answer.type === 'unit_conversion' && answer.isInteractive) {
-      initInteractiveConverter(answer);
-    } else if (answer.type === 'weather') {
-      initInteractiveWeather(answer);
-    } else if (answer.type === 'dictionary') {
-      initInteractiveDictionary(answer);
-    } else if (answer.type === 'timer') {
-      initInteractiveTimer(answer);
-    } else if (answer.type === 'maps') {
-      const btnMap = document.getElementById('btnOpenMapTab');
-      if (btnMap) {
-        btnMap.addEventListener('click', () => {
-          if (btnMap.dataset.url) {
-            createBrowserTab(btnMap.dataset.url);
-            togglePrivateBrowser(true);
-          }
-        });
-      }
-    }
-
-    // Attach copy buttons
-    const btnCopy = document.getElementById('btnCopyCryptoHash');
-    if (btnCopy) {
-      btnCopy.addEventListener('click', () => {
-        const val = document.getElementById('instantCryptoHashVal').textContent;
-        navigator.clipboard.writeText(val);
-        btnCopy.textContent = 'Copied!';
-        setTimeout(() => { btnCopy.textContent = 'Copy'; }, 1800);
-      });
-    }
-
-    const btnCopyPassword = document.getElementById('btnCopyPassword');
-    if (btnCopyPassword) {
-      btnCopyPassword.addEventListener('click', () => {
-        const val = document.getElementById('instantPasswordTextVal').textContent;
-        navigator.clipboard.writeText(val);
-        btnCopyPassword.textContent = 'Copied!';
-        setTimeout(() => { btnCopyPassword.textContent = 'Copy'; }, 1800);
-      });
-    }
-
-    const btnRegenPassword = document.getElementById('btnRegenPassword');
-    if (btnRegenPassword) {
-      btnRegenPassword.addEventListener('click', () => {
-        executeSearch(state.currentQuery, state.currentCategory);
-      });
-    }
-
-    const btnCopyJson = document.getElementById('btnCopyJson');
-    if (btnCopyJson) {
-      btnCopyJson.addEventListener('click', () => {
-        const val = document.getElementById('instantJsonBoxVal').textContent;
-        navigator.clipboard.writeText(val);
-        btnCopyJson.textContent = 'Copied!';
-        setTimeout(() => { btnCopyJson.textContent = 'Copy Formatted JSON'; }, 1800);
-      });
-    }
-
-    const btnCopyColorHex = document.getElementById('btnCopyColorHex');
-    if (btnCopyColorHex) {
-      btnCopyColorHex.addEventListener('click', () => {
-        navigator.clipboard.writeText(document.getElementById('colorHexVal').textContent);
-        btnCopyColorHex.textContent = 'Copied!';
-        setTimeout(() => { btnCopyColorHex.textContent = 'Copy'; }, 1800);
-      });
-    }
-
-    const btnCopyColorRgb = document.getElementById('btnCopyColorRgb');
-    if (btnCopyColorRgb) {
-      btnCopyColorRgb.addEventListener('click', () => {
-        navigator.clipboard.writeText(document.getElementById('colorRgbVal').textContent);
-        btnCopyColorRgb.textContent = 'Copied!';
-        setTimeout(() => { btnCopyColorRgb.textContent = 'Copy'; }, 1800);
-      });
-    }
-
-    const btnCopyColorHsl = document.getElementById('btnCopyColorHsl');
-    if (btnCopyColorHsl) {
-      btnCopyColorHsl.addEventListener('click', () => {
-        navigator.clipboard.writeText(document.getElementById('colorHslVal').textContent);
-        btnCopyColorHsl.textContent = 'Copied!';
-        setTimeout(() => { btnCopyColorHsl.textContent = 'Copy'; }, 1800);
-      });
-    }
-
-    const btnCopyUrlCodec = document.getElementById('btnCopyUrlCodec');
-    if (btnCopyUrlCodec) {
-      btnCopyUrlCodec.addEventListener('click', () => {
-        navigator.clipboard.writeText(document.getElementById('urlCodecResultVal').textContent);
-        btnCopyUrlCodec.textContent = 'Copied!';
-        setTimeout(() => { btnCopyUrlCodec.textContent = 'Copy'; }, 1800);
-      });
-    }
-
-    const btnCopyQr = document.getElementById('btnCopyQrPayload');
-    if (btnCopyQr) {
-      btnCopyQr.addEventListener('click', () => {
-        navigator.clipboard.writeText(answer.payload);
-        btnCopyQr.textContent = 'Copied!';
-        setTimeout(() => { btnCopyQr.textContent = 'Copy Text'; }, 1800);
-      });
-    }
+    on('btnOpenMapTab', () => openInPrivateBrowser(answer.mapUrl, title));
+    on('btnLiveWeather', () => openInPrivateBrowser(`https://wttr.in/${encodeURIComponent(answer.city)}`, title));
+    on('btnRegenPassword', () => executeSearch(state.currentQuery, state.currentCategory));
+    on('btnAnswerPrivacy', () => btnPrivacyLabToggle.click());
+    on('btnAnswerAbout', () => btnFooterAegisAbout.click());
+    on('btnDownloadQr', () => downloadFile(window.aegisQr.toSvg(answer.payload), 'image/svg+xml', 'aegis-qr-code.svg'));
   }
 
   function evaluateCalcExpression(expr) {
@@ -3284,7 +3034,6 @@
     const sel1 = document.getElementById('convUnit1');
     const input2 = document.getElementById('convVal2');
     const sel2 = document.getElementById('convUnit2');
-    const formulaText = document.getElementById('convFormulaText');
     if (!input1 || !sel1 || !input2 || !sel2) return;
 
     const UNIT_FACTORS = {
@@ -3334,11 +3083,9 @@
         }
       }
 
-      if (formulaText) {
-        formulaText.textContent = `${input1.value} ${u1} = ${input2.value} ${u2}`;
-      }
     }
 
+    doConvert(1);
     input1.addEventListener('input', () => doConvert(1));
     sel1.addEventListener('change', () => doConvert(1));
     input2.addEventListener('input', () => doConvert(2));
@@ -3354,13 +3101,13 @@
     btnC.addEventListener('click', () => {
       btnC.classList.add('active');
       btnF.classList.remove('active');
-      tempDisp.textContent = `${answer.tempC}°C`;
+      tempDisp.textContent = `${answer.tempC} °C`;
     });
 
     btnF.addEventListener('click', () => {
       btnF.classList.add('active');
       btnC.classList.remove('active');
-      tempDisp.textContent = `${answer.tempF}°F`;
+      tempDisp.textContent = `${answer.tempF} °F`;
     });
   }
 
@@ -3388,31 +3135,40 @@
     });
   }
 
+  let activeTimerId = null;
+
+  function stopActiveTimer() {
+    clearInterval(activeTimerId);
+    activeTimerId = null;
+  }
+
   function initInteractiveTimer(answer) {
     const display = document.getElementById('timerDigitsDisplay');
     const btnStart = document.getElementById('btnTimerStart');
     const btnReset = document.getElementById('btnTimerReset');
-    if (!display || !btnStart || !btnReset) return;
+    const countsUp = answer.mode === 'stopwatch';
+    const total = countsUp ? 0 : (answer.seconds || 300);
+    let shown = total;
+    let startedAt = 0;
+    let shownAtStart = total;
 
-    let totalSeconds = answer.seconds || 300;
-    let remaining = totalSeconds;
-    let timerId = null;
-    let isRunning = false;
+    const render = () => {
+      const pad = (n) => String(n).padStart(2, '0');
+      const hours = Math.floor(shown / 3600);
+      display.textContent = `${hours ? `${hours}:` : ''}${pad(Math.floor(shown / 60) % 60)}:${pad(shown % 60)}`;
+    };
+    const stop = () => {
+      stopActiveTimer();
+      btnStart.textContent = 'Start';
+    };
 
-    function renderTime() {
-      const m = Math.floor(remaining / 60);
-      const s = remaining % 60;
-      display.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-    }
-
-    function playChime() {
+    const playChime = () => {
       try {
         const ctx = new (window.AudioContext || window.webkitAudioContext)();
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.connect(gain);
         gain.connect(ctx.destination);
-        osc.type = 'sine';
         osc.frequency.setValueAtTime(587.33, ctx.currentTime);
         osc.frequency.setValueAtTime(880, ctx.currentTime + 0.15);
         gain.gain.setValueAtTime(0.3, ctx.currentTime);
@@ -3420,45 +3176,39 @@
         osc.start();
         osc.stop(ctx.currentTime + 0.8);
       } catch (e) {}
-    }
+    };
+
+    // Measured against the clock: browsers slow timers down in background tabs.
+    const tick = () => {
+      const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+      shown = countsUp ? shownAtStart + elapsed : Math.max(0, shownAtStart - elapsed);
+      render();
+      if (!countsUp && shown === 0) {
+        stop();
+        playChime();
+        showToast('Time is up');
+      }
+    };
 
     btnStart.addEventListener('click', () => {
-      if (isRunning) {
-        clearInterval(timerId);
-        timerId = null;
-        isRunning = false;
-        btnStart.textContent = 'Start';
-        btnStart.classList.remove('running');
-      } else {
-        if (remaining <= 0) remaining = totalSeconds;
-        isRunning = true;
-        btnStart.textContent = 'Pause';
-        btnStart.classList.add('running');
-        timerId = setInterval(() => {
-          remaining--;
-          renderTime();
-          if (remaining <= 0) {
-            clearInterval(timerId);
-            timerId = null;
-            isRunning = false;
-            btnStart.textContent = 'Start';
-            btnStart.classList.remove('running');
-            playChime();
-            showToast('⏰ Timer completed!');
-          }
-        }, 1000);
+      if (activeTimerId) {
+        stop();
+        return;
       }
+      if (!countsUp && shown === 0) shown = total;
+      shownAtStart = shown;
+      startedAt = Date.now();
+      btnStart.textContent = 'Pause';
+      activeTimerId = setInterval(tick, 250);
+      render();
     });
 
     btnReset.addEventListener('click', () => {
-      clearInterval(timerId);
-      timerId = null;
-      isRunning = false;
-      remaining = totalSeconds;
-      renderTime();
-      btnStart.textContent = 'Start';
-      btnStart.classList.remove('running');
+      stop();
+      shown = total;
+      render();
     });
+    render();
   }
 
   function renderKnowledgeGraph(kg) {
@@ -3470,33 +3220,18 @@
     }
 
     knowledgeGraphSidebar.style.display = 'block';
-    const attrRows = (kg.attributes || []).map(a => `
-      <div class="kg-attr-row">
-        <span class="kg-attr-label">${escapeHtml(a.label)}:</span>
-        <span class="kg-attr-value">${escapeHtml(a.value)}</span>
-      </div>
-    `).join('');
-
-    const sourceLinks = (kg.sources || []).map(s => `
-      <a href="${escapeHtml(safeHref(s.url))}" class="kg-source-link" data-url="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.name)}</a>
-    `).join('');
-
     knowledgeGraphSidebar.innerHTML = `
-      <div class="kg-card">
-        <div class="kg-header">
-          <span class="kg-badge">KNOWLEDGE GRAPH</span>
-          ${kg.verified ? '<span class="kg-verified-badge">✓ Verified</span>' : ''}
+      <section class="kg-card">
+        <h2>${escapeHtml(kg.title)}</h2>
+        <p class="hint">${escapeHtml(kg.subtitle || '')}</p>
+        <p>${escapeHtml(kg.description || '')}</p>
+        ${kg.attributes?.length ? `<dl class="facts">${kg.attributes.map(a => `<div><dt>${escapeHtml(a.label)}</dt><dd>${escapeHtml(a.value)}</dd></div>`).join('')}</dl>` : ''}
+        <div class="sheet-foot">
+          ${kg.officialWebsite ? `<button type="button" class="btn" id="btnKgOpenSite" data-url="${escapeHtml(kg.officialWebsite)}">Visit website</button>` : ''}
+          <button type="button" class="btn" id="btnKgResearch" data-query="${escapeHtml(kg.title)}">Research this</button>
         </div>
-        <h3 class="kg-title">${escapeHtml(kg.title)}</h3>
-        <div class="kg-subtitle">${escapeHtml(kg.subtitle || '')}</div>
-        <p class="kg-description">${escapeHtml(kg.description || '')}</p>
-        ${attrRows ? `<div class="kg-attributes-list">${attrRows}</div>` : ''}
-        <div class="kg-actions-row">
-          ${kg.officialWebsite ? `<button type="button" class="btn-kg-action" id="btnKgOpenSite" data-url="${escapeHtml(kg.officialWebsite)}">Visit Website</button>` : ''}
-          <button type="button" class="btn-kg-action secondary" id="btnKgResearch" data-query="${escapeHtml(kg.title)}">Deep Research</button>
-        </div>
-        ${sourceLinks ? `<div class="kg-sources-footer"><span>Sources:</span> ${sourceLinks}</div>` : ''}
-      </div>
+        ${kg.sources?.length ? `<p class="hint">From ${kg.sources.map(s => `<a href="${escapeHtml(safeHref(s.url))}">${escapeHtml(s.name)}</a>`).join(', ')}</p>` : ''}
+      </section>
     `;
 
     const btnSite = document.getElementById('btnKgOpenSite');
@@ -3505,7 +3240,7 @@
         e.stopPropagation();
         const url = btnSite.dataset.url;
         if (url) {
-          openInPrivateBrowser(url, `${kg.title} (Official Website)`);
+          openInPrivateBrowser(url, kg.title);
         }
       });
     }
@@ -3516,64 +3251,30 @@
         const q = btnResearch.dataset.query;
         if (q) {
           searchInput.value = q;
+          setDeepResearch(true);
           executeSearch(q);
         }
       });
     }
   }
 
-  function generateSimpleQrSvg(text) {
-    // Generate a clean stylized 21x21 QR pattern SVG
-    let hash = 0;
-    for (let i = 0; i < text.length; i++) {
-      hash = ((hash << 5) - hash) + text.charCodeAt(i);
-      hash |= 0;
-    }
-    const size = 21;
-    let paths = '';
-    
-    // Position detection squares (top-left, top-right, bottom-left)
-    function addBox(r, c) {
-      paths += `M ${c*5} ${r*5} h 35 v 35 h -35 z `;
-      paths += `M ${c*5+5} ${r*5+5} h 25 v 25 h -25 z `;
-      paths += `M ${c*5+10} ${r*5+10} h 15 v 15 h -15 z `;
-    }
-    addBox(0, 0);
-    addBox(0, 14);
-    addBox(14, 0);
 
-    for (let r = 0; r < size; r++) {
-      for (let c = 0; c < size; c++) {
-        if ((r < 7 && c < 7) || (r < 7 && c >= 14) || (r >= 14 && c < 7)) continue;
-        const bit = Math.abs(Math.sin((r * 31 + c * 17 + hash)) * 10000) % 2 > 1;
-        if (bit) {
-          paths += `M ${c*5} ${r*5} h 5 v 5 h -5 z `;
-        }
-      }
-    }
 
-    return `<svg width="105" height="105" viewBox="0 0 105 105" fill="#0f1114" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="${paths}"/></svg>`;
-  }
+  const TOAST_LIFETIME_MS = 4500;
 
   function showToast(message, type = 'success') {
+    const isProblem = type === 'danger' || type === 'warning';
     const toast = document.createElement('div');
-    toast.className = `toast ${type === 'danger' ? 'toast-danger' : ''}`;
-    toast.innerHTML = `
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        ${type === 'danger' ? '<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>' : '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/>'}
-      </svg>
-      <span>${escapeHtml(message)}</span>
-    `;
-
+    toast.className = `toast${isProblem ? ' toast-danger' : ''}`;
+    toast.innerHTML = `${icon(isProblem ? 'alert' : 'check')}<span>${escapeHtml(message)}</span>`;
+    // Three at once is the most anyone can read.
+    while (toastContainer.children.length > 2) toastContainer.firstElementChild.remove();
     toastContainer.appendChild(toast);
-    setTimeout(() => {
-      toast.style.opacity = '0';
-      setTimeout(() => toast.remove(), 300);
-    }, 3200);
+    setTimeout(() => toast.remove(), TOAST_LIFETIME_MS);
   }
 
   function escapeHtml(str) {
-    if (!str) return '';
+    if (str === null || str === undefined) return '';
     return String(str)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
@@ -3634,33 +3335,31 @@
       const data = await res.json();
       if (!data) return;
 
+      const wasActive = isCrawlerActive;
       isCrawlerActive = !!data.isCrawling;
       if (crawlerHeaderStatusDot) crawlerHeaderStatusDot.classList.toggle('active', isCrawlerActive);
-      if (radarSweepBeam) radarSweepBeam.classList.toggle('active', isCrawlerActive);
       if (btnStartCrawl) btnStartCrawl.disabled = isCrawlerActive;
       if (btnStopCrawl) btnStopCrawl.disabled = !isCrawlerActive;
 
       if (crawlerHudStatus) {
-        crawlerHudStatus.textContent = isCrawlerActive ? 'SPIDER ACTIVE' : 'IDLE';
-        crawlerHudStatus.style.color = isCrawlerActive ? 'var(--accent-emerald)' : 'var(--text-primary)';
+        crawlerHudStatus.textContent = isCrawlerActive ? `Reading page ${data.crawledCount} of ${data.maxPages}` : 'Idle';
       }
       if (crawlerHudQueue) crawlerHudQueue.textContent = (data.queue || []).length;
-      if (radarStatusText) {
-        radarStatusText.textContent = isCrawlerActive 
-          ? `Spider Radar: Crawling (${data.crawledCount}/${data.maxPages})` 
-          : 'Spider Radar: Idle';
-      }
 
-      if (isCrawlerActive && Math.random() > 0.3) {
-        addRadarBlip();
-      }
+      // The server sends its newest 30 lines first, so everything above the last one shown is new.
+      const logs = data.recentLogs || [];
+      const keyOf = (entry) => `${entry.time}|${entry.tag}|${entry.message}`;
+      const lastShown = logs.findIndex(entry => keyOf(entry) === lastCrawlerLogKey);
+      const fresh = lastShown === -1 ? logs : logs.slice(0, lastShown);
+      fresh.slice().reverse().forEach(appendCrawlerLog);
+      if (logs.length) lastCrawlerLogKey = keyOf(logs[0]);
 
-      // Append new logs
-      if (data.recentLogs && data.recentLogs.length > 0) {
-        const newLogs = data.recentLogs.slice(lastCrawlerLogIndex);
-        if (newLogs.length > 0) {
-          newLogs.forEach(entry => appendCrawlerLog(entry));
-          lastCrawlerLogIndex = data.recentLogs.length;
+      // The list of pages and the counts change together when a crawl ends.
+      if (wasActive && !isCrawlerActive) {
+        fetchCrawlerPages();
+        if (crawlerStudioModalBackdrop.style.display === 'none') {
+          stopCrawlerPolling();
+          showToast('The crawl has finished');
         }
       }
 
@@ -3674,38 +3373,17 @@
     } catch (e) {}
   }
 
-  function addRadarBlip() {
-    if (!radarBlipsContainer) return;
-    const blip = document.createElement('div');
-    blip.className = 'radar-blip';
-    const angle = Math.random() * Math.PI * 2;
-    const radius = 15 + Math.random() * 50;
-    const x = 75 + Math.cos(angle) * radius;
-    const y = 75 + Math.sin(angle) * radius;
-    blip.style.left = `${x}px`;
-    blip.style.top = `${y}px`;
-    radarBlipsContainer.appendChild(blip);
-    setTimeout(() => blip.remove(), 2400);
-  }
+
 
   function appendCrawlerLog(entry) {
     if (!crawlerLogTerminal) return;
     const line = document.createElement('div');
-    line.className = 'log-line';
-    
-    let tagClass = 'tag-crawl';
-    if (entry.tag === 'INDEX') tagClass = 'tag-index';
-    else if (entry.tag === 'SKIP' || entry.tag === 'WARN') tagClass = 'tag-skip';
-    else if (entry.tag === 'ERROR') tagClass = 'tag-err';
-    else if (entry.tag === 'SYS' || entry.tag === 'READY' || entry.tag === 'STOP') tagClass = 'tag-sys';
-
-    line.innerHTML = `
-      <span class="log-time">[${escapeHtml(entry.time || '')}]</span>
-      <span class="log-tag ${tagClass}">[${escapeHtml(entry.tag || 'CRAWL')}]</span>
-      <span class="log-msg">${escapeHtml(entry.message || '')}</span>
-    `;
+    const isProblem = ['ERROR', 'WARN', 'SKIP'].includes(entry.tag);
+    line.className = `log-line${isProblem ? ' log-problem' : ''}`;
+    line.innerHTML = `<span class="log-time">${escapeHtml(entry.time)}</span><span class="log-msg">${escapeHtml(entry.message)}</span>`;
+    const isAtEnd = crawlerLogTerminal.scrollHeight - crawlerLogTerminal.scrollTop - crawlerLogTerminal.clientHeight < 40;
     crawlerLogTerminal.appendChild(line);
-    crawlerLogTerminal.scrollTop = crawlerLogTerminal.scrollHeight;
+    if (isAtEnd) crawlerLogTerminal.scrollTop = crawlerLogTerminal.scrollHeight;
   }
 
   async function fetchCrawlerStats() {
@@ -3734,9 +3412,7 @@
     if (!docs || docs.length === 0) {
       crawlerDocsTableBody.innerHTML = `
         <tr>
-          <td colspan="4" style="text-align: center; color: var(--text-muted); padding: 24px;">
-            No documents in native index yet. Launch the spider on a seed URL above!
-          </td>
+          <td colspan="4" class="empty-line">No pages yet. Enter an address and start a crawl.</td>
         </tr>
       `;
       return;
@@ -3745,28 +3421,24 @@
     crawlerDocsTableBody.innerHTML = docs.map(doc => `
       <tr>
         <td>
-          <div class="doc-title-cell">
-            <a href="${escapeHtml(safeHref(doc.url))}" target="_blank" rel="noopener noreferrer" class="doc-title-link">
-              ${escapeHtml(doc.title || doc.url)}
-            </a>
-            <span class="doc-url-sub">${escapeHtml(doc.url)}</span>
-          </div>
+          <a href="${escapeHtml(safeHref(doc.url))}">${escapeHtml(doc.title || doc.url)}</a>
+          <span class="result-url">${escapeHtml(displayAddress(doc))}</span>
         </td>
-        <td>${doc.wordCount || 0}</td>
-        <td><span class="rank-badge">${(doc.pageRankBoost || 1).toFixed(2)}x</span></td>
-        <td>
-          <button type="button" class="btn-del-doc" data-id="${escapeHtml(doc.id)}" title="Remove document from index">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="14" height="14"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-          </button>
-        </td>
+        <td>${(doc.wordCount || 0).toLocaleString()}</td>
+        <td>${(doc.pageRankBoost || 1).toFixed(2)}</td>
+        <td><button type="button" class="btn-icon btn-del-doc" data-url="${escapeHtml(doc.url)}" title="Remove" aria-label="Remove ${escapeHtml(doc.title || doc.url)}">${icon('trash')}</button></td>
       </tr>
     `).join('');
 
     crawlerDocsTableBody.querySelectorAll('.btn-del-doc').forEach(btn => {
       btn.addEventListener('click', async (e) => {
         e.stopPropagation();
-        await fetch(`/api/crawler/page/${encodeURIComponent(btn.dataset.id)}`, { method: 'DELETE' });
-        showToast('Page removed from native index.');
+        const res = await fetch('/api/crawler/page', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: btn.dataset.url })
+        }).catch(() => null);
+        showToast(res?.ok ? 'Page removed from your index' : 'The page was not removed. Try again.', res?.ok ? 'success' : 'danger');
         fetchCrawlerStats();
         fetchCrawlerPages();
       });
@@ -3776,12 +3448,12 @@
   async function handleStartCrawl() {
     const seedUrl = crawlerSeedUrl.value.trim();
     if (!seedUrl || !seedUrl.startsWith('http')) {
-      showToast('Please enter a valid starting seed URL (http:// or https://)', 'danger');
+      showToast('Enter a full address that starts with https://', 'danger');
       return;
     }
-    const maxPages = parseInt(crawlerMaxPages.value, 10) || 15;
-    const maxDepth = parseInt(crawlerMaxDepth.value, 10) || 2;
-    const delayMs = parseInt(crawlerDelayMs.value, 10) || 300;
+    const maxPages = Number(crawlerMaxPages.value);
+    const maxDepth = Number(crawlerMaxDepth.value);
+    const delayMs = Number(crawlerDelayMs.value);
 
     try {
       const res = await fetch('/api/crawler/start', {
@@ -3791,47 +3463,37 @@
       });
       const data = await res.json();
       if (!data.success) {
-        showToast(data.error || 'Failed to start spider', 'danger');
+        showToast(data.error || 'The crawl did not start.', 'danger');
         return;
       }
 
-      showToast(`Spider launched on ${seedUrl}!`);
+      lastCrawlerLogKey = '';
+      crawlerLogTerminal.innerHTML = '';
       startCrawlerPolling();
     } catch (e) {
-      showToast('Network error starting spider', 'danger');
+      showToast('The Aegis server did not answer.', 'danger');
     }
   }
 
   async function handleStopCrawl() {
     try {
       const res = await fetch('/api/crawler/stop', { method: 'POST' });
-      const data = await res.json();
-      showToast(data.message || 'Spider stopped');
+      await res.json();
+      showToast('Crawl stopped');
       pollCrawlerStatus();
     } catch (e) {}
   }
 
-  async function handleRebuildIndex() {
-    showToast('Recomputing BM25 inverted index weights...');
-    try {
-      const res = await fetch('/api/crawler/index/rebuild', { method: 'POST' });
-      const data = await res.json();
-      showToast('BM25 index recomputed successfully!');
-      fetchCrawlerStats();
-      fetchCrawlerPages();
-    } catch (e) {
-      showToast('Failed to rebuild index', 'danger');
-    }
-  }
+
 
   async function handleClearIndex() {
-    if (!confirm('Are you sure you want to reset the native search index? This will restore the default starter collection.')) {
+    if (!confirm('Remove every page you crawled and go back to the starter pages?')) {
       return;
     }
     try {
       const res = await fetch('/api/crawler/index', { method: 'DELETE' });
-      const data = await res.json();
-      showToast(data.message || 'Index reset successfully');
+      await res.json();
+      showToast('Index reset');
       fetchCrawlerStats();
       fetchCrawlerPages();
     } catch (e) {}
@@ -3852,6 +3514,7 @@
 
   function openPrivateBrowser() {
     if (!privateBrowserModalBackdrop) return;
+    closeDialogsExcept(privateBrowserModalBackdrop);
     privateBrowserModalBackdrop.style.display = 'flex';
     if (browserState.tabs.length === 0) {
       createBrowserTab();
@@ -3860,37 +3523,23 @@
 
   function closePrivateBrowser() {
     if (!privateBrowserModalBackdrop) return;
-    if (browserState.isSplitMode) {
-      toggleBrowserSplitScreen(false);
-    }
+    if (browserState.isFullscreen) toggleBrowserFullscreen();
+    closePageSummaryDrawer();
     privateBrowserModalBackdrop.style.display = 'none';
   }
 
-  function toggleBrowserSplitScreen(forceState) {
-    if (typeof toggleSplitView === 'function') {
-      return toggleSplitView(forceState);
-    }
-    browserState.isSplitMode = forceState !== undefined ? forceState : !browserState.isSplitMode;
-    document.body.classList.toggle('browser-split-mode', browserState.isSplitMode);
-    if (btnBrowserSplitScreen) {
-      btnBrowserSplitScreen.classList.toggle('active', browserState.isSplitMode);
-    }
-    if (browserState.isSplitMode) {
-      showToast('Split-Screen Active: Side-by-side view');
-    }
-  }
+
 
   function toggleBrowserFullscreen() {
     browserState.isFullscreen = !browserState.isFullscreen;
-    if (privateBrowserCard) {
-      privateBrowserCard.classList.toggle('fullscreen-mode', browserState.isFullscreen);
-    }
-    if (browserState.isSplitMode && browserState.isFullscreen) {
-      toggleBrowserSplitScreen(false);
-    }
+    privateBrowserModalBackdrop.classList.toggle('fullscreen-mode', browserState.isFullscreen);
+    const label = browserState.isFullscreen ? 'Show the Aegis header' : 'Full window';
+    btnBrowserMaximize.title = label;
+    btnBrowserMaximize.setAttribute('aria-label', label);
+    btnBrowserMaximize.setAttribute('aria-pressed', String(browserState.isFullscreen));
   }
 
-  function createBrowserTab(url = null, title = 'New Tab', workspace = null) {
+  function createBrowserTab(url = null, title = '', workspace = null) {
     let cleanUrl = url || '';
     if (cleanUrl.includes('/api/browser/proxy') || cleanUrl.includes('/api/proxy')) {
       try {
@@ -3906,7 +3555,7 @@
       id: tabId,
       workspace: workspace || browserState.activeWorkspace || 'personal',
       url: cleanUrl,
-      title: title || (cleanUrl ? formatDisplayUrl(cleanUrl) : 'New Tab'),
+      title: title || (cleanUrl ? formatDisplayUrl(cleanUrl) : 'New tab'),
       favicon: '',
       history: cleanUrl ? [cleanUrl] : [],
       historyIndex: cleanUrl ? 0 : -1,
@@ -3921,48 +3570,53 @@
     return tabId;
   }
 
-  function renderBrowserTabs() {
-    if (!browserTabsList) return;
-    const currentWorkspace = browserState.activeWorkspace || 'personal';
-    const visibleTabs = browserState.tabs.filter(t => !t.workspace || t.workspace === currentWorkspace);
+  // Site icons go through the Aegis server. Loading them directly would show every site this
+  // browser's own address, which is what the private browser exists to avoid.
+  function tabIconHtml(tab) {
+    if (!tab.url) return icon('plus');
+    const remote = /^https?:\/\//i.test(tab.favicon) && !tab.favicon.startsWith(location.origin);
+    if (!remote) return icon(tab.url.includes('/browser/search') ? 'search' : 'globe');
+    return `<img src="/api/proxy/image?url=${encodeURIComponent(tab.favicon)}" alt="" width="16" height="16">`;
+  }
 
-    browserTabsList.innerHTML = visibleTabs.map(tab => {
+  function renderTabList(container, tabs) {
+    container.innerHTML = tabs.map(tab => {
       const isActive = tab.id === browserState.activeTabId;
-      let faviconHtml = '';
-      const cleanTitle = (tab.title || 'W').replace(/[^a-zA-Z0-9]/g, '');
-      const letter = cleanTitle ? cleanTitle[0].toUpperCase() : 'W';
-
-      if (tab.favicon) {
-        faviconHtml = `<img src="${escapeHtml(tab.favicon)}" class="tab-favicon" onerror="this.outerHTML='<span class=\\'tab-favicon-fallback\\'>${letter}</span>'">`;
-      } else {
-        faviconHtml = `<span class="tab-favicon-fallback">${letter}</span>`;
-      }
-
+      const title = tab.title || 'New tab';
       return `
-        <div class="browser-tab ${isActive ? 'active' : ''}" data-tab-id="${escapeHtml(tab.id)}" title="${escapeHtml(tab.title || tab.url)}">
-          ${faviconHtml}
-          <span class="tab-title-text">${escapeHtml(tab.title || 'New Tab')}</span>
-          <button type="button" class="btn-tab-close" data-tab-id="${escapeHtml(tab.id)}" title="Close Tab (Ctrl+W)">&times;</button>
+        <div class="browser-tab ${isActive ? 'active' : ''}" data-tab-id="${escapeHtml(tab.id)}">
+          <button type="button" class="tab-open" title="${escapeHtml(title)}"${isActive ? ' aria-current="true"' : ''}>${tabIconHtml(tab)}<span>${escapeHtml(title)}</span></button>
+          <button type="button" class="tab-close" title="Close tab" aria-label="Close ${escapeHtml(title)}">${icon('x')}</button>
         </div>
       `;
     }).join('');
 
-    browserTabsList.querySelectorAll('.browser-tab').forEach(el => {
-      el.addEventListener('click', (e) => {
-        if (e.target.closest('.btn-tab-close')) return;
-        switchBrowserTab(el.dataset.tabId);
-      });
+    container.querySelectorAll('.browser-tab').forEach(el => {
+      el.querySelector('.tab-open').addEventListener('click', () => switchBrowserTab(el.dataset.tabId));
+      el.querySelector('.tab-close').addEventListener('click', () => closeBrowserTab(el.dataset.tabId));
+      el.addEventListener('auxclick', (e) => { if (e.button === 1) closeBrowserTab(el.dataset.tabId); });
+      el.querySelector('img')?.addEventListener('error', (e) => { e.target.outerHTML = icon('globe'); });
     });
+  }
 
-    browserTabsList.querySelectorAll('.btn-tab-close').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        closeBrowserTab(btn.dataset.tabId);
-      });
-    });
+  const workspaceTabs = () => browserState.tabs.filter(tab => tab.workspace === browserState.activeWorkspace);
 
-    if (typeof renderVerticalTabs === 'function') renderVerticalTabs();
-    if (typeof updateWorkspacePillBadges === 'function') updateWorkspacePillBadges();
+  function renderBrowserTabs() {
+    renderTabList(browserTabsList, workspaceTabs());
+    browserTabsList.querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    renderVerticalTabs();
+    updateWorkspacePillBadges();
+  }
+
+  const isOwnPage = (url) => /^\/|^about:/.test(url || '') || (url || '').startsWith(`${location.origin}/`);
+  const isWebPage = (url) => /^https?:\/\//i.test(url || '') && !isOwnPage(url);
+
+  // Actions that need a page are switched off on the new tab page instead of failing when used.
+  function updatePageActions(url) {
+    const isPage = isWebPage(url);
+    [btnBrowserExternalLink, btnBrowserReaderToggle, btnBrowserClipToNotes, btnBrowserTimeMachine, btnBrowserPdfExport, btnBrowserPiP, btnSummarizePage]
+      .forEach(button => { button.disabled = !isPage; });
+    document.querySelector('[data-opens="btnSummarizePage"]').disabled = !isPage;
   }
 
   function getOrCreateWebviewForTab(tab) {
@@ -4029,10 +3683,7 @@
         tab.url = e.url;
         if (browserState.activeTabId === tab.id) {
           if (browserUrlInput) browserUrlInput.value = formatDisplayUrl(e.url);
-          if (btnBrowserExternalLink) {
-            btnBrowserExternalLink.href = e.url;
-            btnBrowserExternalLink.style.display = 'inline-flex';
-          }
+          updatePageActions(e.url);
           triggerLoadingBar(true);
           updateNavButtonStates();
         }
@@ -4053,10 +3704,7 @@
       tab.url = resolvedUrl;
       if (browserState.activeTabId === tab.id) {
         if (browserUrlInput) browserUrlInput.value = formatDisplayUrl(resolvedUrl);
-        if (btnBrowserExternalLink) {
-          btnBrowserExternalLink.href = resolvedUrl;
-          btnBrowserExternalLink.style.display = 'inline-flex';
-        }
+        updatePageActions(resolvedUrl);
         updateNavButtonStates();
       }
     });
@@ -4116,13 +3764,8 @@
     if (browserUrlInput) {
       browserUrlInput.value = formatDisplayUrl(tab.url);
     }
-    if (browserBlockedCount) {
-      browserBlockedCount.textContent = tab.blockedTrackers || 0;
-    }
-    if (btnBrowserExternalLink) {
-      btnBrowserExternalLink.href = tab.url || '#';
-      btnBrowserExternalLink.style.display = tab.url ? 'inline-flex' : 'none';
-    }
+    updateShieldsUI();
+    updatePageActions(tab.url);
 
     closeBrowserSuggestions();
     updateNavButtonStates();
@@ -4199,56 +3842,71 @@
     if (idx === -1) return;
 
     // Burn session cookies for this closed tab
-    fetch('/api/browser/burn-tab', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tabId })
-    }).catch(() => {});
+    requestBurn(tabId).catch(() => {});
 
     const wv = document.getElementById(`wv_${tabId}`);
     if (wv) wv.remove();
 
     browserState.tabs.splice(idx, 1);
 
-    if (browserState.tabs.length === 0) {
+    // Stay in the same workspace: its neighbour, or a fresh tab when it was the last one.
+    const remaining = workspaceTabs();
+    if (remaining.length === 0) {
       createBrowserTab();
     } else if (browserState.activeTabId === tabId) {
-      const nextIdx = Math.min(idx, browserState.tabs.length - 1);
-      switchBrowserTab(browserState.tabs[nextIdx].id);
+      const next = browserState.tabs.slice(idx).find(t => t.workspace === browserState.activeWorkspace) || remaining[remaining.length - 1];
+      switchBrowserTab(next.id);
     } else {
       renderBrowserTabs();
     }
   }
 
+  const requestBurn = (tabId) => fetch('/api/browser/burn-tab', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tabId })
+  });
+
   async function burnActiveTab() {
     const activeTab = getActiveBrowserTab();
     if (!activeTab) return;
 
-    if (btnBrowserBurnTab) {
-      btnBrowserBurnTab.classList.add('burning');
-      setTimeout(() => btnBrowserBurnTab.classList.remove('burning'), 900);
-    }
-
+    playSweep(document.getElementById('browserViewport'));
+    closePageSummaryDrawer();
+    let message = 'Tab burned';
     try {
-      const res = await fetch('/api/browser/burn-tab', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tabId: activeTab.id })
-      });
-      const data = await res.json();
-      showToast(`Tab Burned 🔥: ${data.cookiesBurnt || 0} session cookies & RAM cache shredded!`);
+      const data = await (await requestBurn(activeTab.id)).json();
+      const cookies = data.cookiesBurnt || 0;
+      if (cookies) message = `Tab burned, with ${cookies} cookie${cookies === 1 ? '' : 's'}`;
     } catch (e) {
-      showToast('Tab session cleared.');
+      message = 'The tab is cleared, but the Aegis server did not answer, so its cookies may remain.';
     }
+    if (window.aegisDesktop?.isDesktop) message = 'Tab cleared. The desktop app keeps site cookies until you remove its data.';
+    document.getElementById(`wv_${activeTab.id}`)?.remove();
 
-    activeTab.url = '';
-    activeTab.title = 'New Tab';
-    activeTab.favicon = '';
-    activeTab.history = [];
-    activeTab.historyIndex = -1;
-    activeTab.blockedTrackers = 0;
-
+    Object.assign(activeTab, { url: '', title: 'New tab', favicon: '', history: [], historyIndex: -1, blockedTrackers: 0 });
+    browserState.summaryData = null;
     switchBrowserTab(activeTab.id);
+    showToast(message);
+  }
+
+  function closeAllBrowserTabs() {
+    browserState.tabs.forEach(tab => {
+      requestBurn(tab.id).catch(() => {});
+      document.getElementById(`wv_${tab.id}`)?.remove();
+    });
+    browserState.tabs = [];
+    browserState.activeTabId = null;
+    browserState.secondaryUrl = '';
+    browserState.summaryData = null;
+    browserIframe.removeAttribute('data-loaded-url');
+    browserIframe.src = 'about:blank';
+    browserSecondaryIframe.src = 'about:blank';
+    browserSecondaryIframe.style.display = 'none';
+    browserSecondaryUrlInput.value = '';
+    secondaryStartPlaceholder.style.display = 'grid';
+    if (browserState.isSplitView) toggleSplitView(false);
+    renderBrowserTabs();
   }
 
   function getActiveBrowserTab() {
@@ -4278,15 +3936,12 @@
 
   // Engine Picker Methods
   function updateBrowserEngineUI() {
-    const eng = BROWSER_ENGINES[browserState.engine] || BROWSER_ENGINES.ddg;
-    if (browserEngineIcon) browserEngineIcon.textContent = eng.icon;
-    if (browserEngineLabel) browserEngineLabel.textContent = eng.label;
-    if (browserUrlInput) browserUrlInput.placeholder = eng.placeholder;
-    if (browserEngineDropdown) {
-      browserEngineDropdown.querySelectorAll('.engine-opt').forEach(opt => {
-        opt.classList.toggle('active', opt.dataset.engine === eng.id);
-      });
-    }
+    // "google" was offered before; it always used Aegis itself.
+    const eng = BROWSER_ENGINES[browserState.engine] || BROWSER_ENGINES.aegis;
+    browserEngineLabel.textContent = eng.label;
+    browserEngineDropdown.querySelectorAll('.engine-opt').forEach(opt => {
+      opt.classList.toggle('active', opt.dataset.engine === eng.id);
+    });
   }
 
   function setBrowserEngine(engineKey) {
@@ -4296,7 +3951,6 @@
       updateBrowserEngineUI();
       if (browserEngineDropdown) browserEngineDropdown.style.display = 'none';
       if (btnBrowserCurrentEngine) btnBrowserCurrentEngine.classList.remove('active');
-      showToast(`Browser Search Engine set to ${BROWSER_ENGINES[engineKey].label}`);
     }
   }
 
@@ -4368,14 +4022,9 @@
     browserSuggestSelectedIndex = -1;
     browserSuggestionsDropdown.style.display = 'block';
     browserSuggestionsDropdown.innerHTML = suggestions.slice(0, 6).map((s, idx) => `
-      <div class="b-suggest-item" data-idx="${idx}" data-text="${escapeHtml(s.text)}">
-        <div class="b-suggest-main">
-          <span class="b-suggest-icon">${s.type === 'bang' ? '🏷️' : '🔍'}</span>
-          <span>${escapeHtml(s.text)}</span>
-          ${s.type === 'bang' ? `<span class="b-suggest-badge">${escapeHtml(s.prefix || 'Bang')}</span>` : ''}
-        </div>
-        <span class="b-suggest-desc">${escapeHtml(s.description || '')}</span>
-      </div>
+      <button type="button" class="b-suggest-item menu-item" tabindex="-1" data-idx="${idx}" data-text="${escapeHtml(s.text)}">
+        ${s.type === 'bang' ? `<code>${escapeHtml(s.text.trim())}</code><span class="hint">${escapeHtml(s.description || '')}</span>` : `${icon('search')}<span>${escapeHtml(s.text)}</span>`}
+      </button>
     `).join('');
 
     browserSuggestionsDropdown.querySelectorAll('.b-suggest-item').forEach(item => {
@@ -4384,7 +4033,7 @@
         const text = item.dataset.text;
         if (browserUrlInput) browserUrlInput.value = text;
         closeBrowserSuggestions();
-        navigateActiveTab(text);
+        if (!text.endsWith(' ')) navigateActiveTab(text);
       });
     });
   }
@@ -4486,26 +4135,9 @@
 
     activeTab.url = targetUrl;
     try {
-      if (targetUrl.startsWith('/browser/search')) {
-        const urlParams = new URLSearchParams(targetUrl.split('?')[1] || '');
-        const qVal = urlParams.get('q') || 'Aegis Search';
-        activeTab.title = `🛡️ ${qVal}`;
-      } else {
-        const parsed = new URL(targetUrl);
-        if (parsed.hostname.includes('duckduckgo.com') && parsed.searchParams.has('q')) {
-          activeTab.title = `🦆 ${parsed.searchParams.get('q')}`;
-        } else if (parsed.hostname.includes('startpage.com') && parsed.searchParams.has('query')) {
-          activeTab.title = `🌐 ${parsed.searchParams.get('query')}`;
-        } else if (parsed.hostname.includes('wikipedia.org') && parsed.searchParams.has('search')) {
-          activeTab.title = `📖 ${parsed.searchParams.get('search')}`;
-        } else if (parsed.hostname.includes('github.com') && parsed.searchParams.has('q')) {
-          activeTab.title = `🐙 ${parsed.searchParams.get('q')}`;
-        } else if (parsed.hostname.includes('developer.mozilla.org') && parsed.searchParams.has('q')) {
-          activeTab.title = `💻 ${parsed.searchParams.get('q')}`;
-        } else {
-          activeTab.title = parsed.hostname;
-        }
-      }
+      const parsed = new URL(targetUrl, location.origin);
+      // A search tab is easier to find by what was searched than by the engine's name.
+      activeTab.title = ['q', 'query', 'search'].map(name => parsed.searchParams.get(name)).find(Boolean) || parsed.hostname.replace(/^www\./, '');
     } catch(e) {
       activeTab.title = targetUrl;
     }
@@ -4521,10 +4153,10 @@
     if (browserUrlInput) {
       browserUrlInput.value = formatDisplayUrl(targetUrl);
     }
-    if (btnBrowserExternalLink) {
-      btnBrowserExternalLink.href = targetUrl;
-      btnBrowserExternalLink.style.display = targetUrl.startsWith('/browser/search') ? 'none' : 'inline-flex';
-    }
+    activeTab.favicon = '';
+    activeTab.blockedTrackers = 0;
+    updateShieldsUI();
+    updatePageActions(targetUrl);
 
     browserStartPage.style.display = 'none';
 
@@ -4638,7 +4270,7 @@
     const activeTab = getActiveBrowserTab();
     if (activeTab) {
       activeTab.url = '';
-      activeTab.title = 'New Tab';
+      activeTab.title = 'New tab';
       activeTab.favicon = '';
       switchBrowserTab(activeTab.id);
     }
@@ -4671,14 +4303,22 @@
   function handleBrowserIframeMessage(e) {
     const data = e.data;
     if (!data || typeof data !== 'object') return;
+    // Only the two browser frames may drive the tabs.
+    if (e.source !== browserIframe.contentWindow && e.source !== browserSecondaryIframe.contentWindow) return;
     closeBrowserSuggestions();
 
     if (data.type === 'AEGIS_BROWSER_NAV') {
       const tab = browserState.tabs.find(t => t.id === data.tabId);
       if (tab) {
-        if (data.title) tab.title = data.title;
+        if (data.title) tab.title = data.title.replace(/^🔍 /u, '');
         if (data.favicon) tab.favicon = data.favicon;
-        if (data.blockedTrackers !== undefined) tab.blockedTrackers = data.blockedTrackers;
+        if (Number.isFinite(data.blockedTrackers)) {
+          // A page can report more than once while it loads; only add what is new.
+          const isSamePage = tab.countedUrl === data.targetUrl;
+          addTrackersRemoved(Math.max(0, data.blockedTrackers - (isSamePage ? tab.blockedTrackers : 0)));
+          tab.blockedTrackers = data.blockedTrackers;
+          tab.countedUrl = data.targetUrl;
+        }
 
         // Resolve the real URL — prefer targetUrl, fall back to unwrapping proxied url
         let resolvedTargetUrl = data.targetUrl || '';
@@ -4724,13 +4364,8 @@
           if (browserUrlInput && document.activeElement !== browserUrlInput) {
             browserUrlInput.value = formatDisplayUrl(tab.url);
           }
-          if (btnBrowserExternalLink) {
-            btnBrowserExternalLink.href = tab.url || '#';
-            btnBrowserExternalLink.style.display = tab.url ? 'inline-flex' : 'none';
-          }
-          if (browserBlockedCount) {
-            browserBlockedCount.textContent = tab.blockedTrackers;
-          }
+          updatePageActions(tab.url);
+          updateShieldsUI();
           updateNavButtonStates();
         }
         renderBrowserTabs();
@@ -4749,15 +4384,15 @@
       }
     } else if (data.type === 'AEGIS_BROWSER_OPEN_EXTERNAL') {
       if (data.url) {
-        createBrowserTab(data.url, data.title || 'New Tab');
+        createBrowserTab(data.url, data.title);
       }
     } else if (data.type === 'AEGIS_BROWSER_OPEN_READER') {
       if (data.url) {
-        openProxyReader(data.url, data.title || 'Reader Mode');
+        openProxyReader(data.url, data.title);
       }
     } else if (data.type === 'AEGIS_BROWSER_OPEN_TAB') {
       if (data.url) {
-        createBrowserTab(data.url, data.title || 'New Tab');
+        createBrowserTab(data.url, data.title);
       }
     }
   }
@@ -4775,15 +4410,9 @@
         navigateImageLightbox(1);
         return;
       }
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        imageLightboxBackdrop.style.display = 'none';
-        return;
-      }
     }
 
-    const isBrowserOpen = privateBrowserModalBackdrop && privateBrowserModalBackdrop.style.display !== 'none';
-    if (!isBrowserOpen) return;
+    if (topDialog() !== privateBrowserModalBackdrop) return;
 
     // Ctrl+T / Cmd+T: New Tab
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 't') {
@@ -4848,26 +4477,11 @@
       return;
     }
 
-    // Escape: Close summary drawer, suggestions or engine dropdown
-    if (e.key === 'Escape') {
-      if (pageSummaryDrawer && pageSummaryDrawer.style.display !== 'none') {
-        closePageSummaryDrawer();
-        return;
-      }
-      if (browserSuggestionsDropdown && browserSuggestionsDropdown.style.display !== 'none') {
-        closeBrowserSuggestions();
-        return;
-      }
-      if (browserEngineDropdown && browserEngineDropdown.style.display !== 'none') {
-        browserEngineDropdown.style.display = 'none';
-        if (btnBrowserCurrentEngine) btnBrowserCurrentEngine.classList.remove('active');
-        return;
-      }
-    }
   }
 
   function openInPrivateBrowser(url, title) {
     if (!privateBrowserModalBackdrop) return;
+    closeDialogsExcept(privateBrowserModalBackdrop);
     privateBrowserModalBackdrop.style.display = 'flex';
 
     const activeTab = getActiveBrowserTab();
@@ -4880,7 +4494,6 @@
     } else {
       createBrowserTab(url, title);
     }
-    showToast(`Opened "${(title || url).substring(0, 30)}..." in Aegis Private Browser`);
   }
 
   // Expose to window for Electron Main Process & External Handlers
@@ -4888,14 +4501,8 @@
 
   function clipBrowserPageToNotes() {
     const activeTab = getActiveBrowserTab();
-    if (!activeTab || !activeTab.url) return;
-    const clip = `\n\n### [${activeTab.title || activeTab.url}](${activeTab.url})\n> Clipped from Aegis Sandboxed Browser on ${new Date().toLocaleDateString()}\n`;
-    if (scratchpadTextarea) {
-      scratchpadTextarea.value += clip;
-      updateScratchpad();
-      showToast('Page link clipped to Research Scratchpad!');
-      toggleScratchpad(true);
-    }
+    if (!activeTab?.url) return;
+    appendToNotes(`### [${activeTab.title || activeTab.url}](${activeTab.url})\nSaved on ${new Date().toLocaleDateString()}`);
   }
 
   function toggleBrowserReaderMode() {
@@ -4957,7 +4564,8 @@
     if (btnMax) btnMax.addEventListener('click', () => window.aegisDesktop.maximize());
     if (btnClose) btnClose.addEventListener('click', () => window.aegisDesktop.close());
 
-    console.log('🛡️ Aegis running in Native Desktop Application container.');
+    // Desktop pages load directly, not through the server, so the new tab page must not promise that.
+    document.getElementById('startPageLead').textContent = 'In the desktop app, pages load directly. Every site works, and sites see this computer\u2019s own address.';
   }
 
   // ==========================================================================
@@ -4980,12 +4588,12 @@
         deferredInstallPrompt.prompt();
         const { outcome } = await deferredInstallPrompt.userChoice;
         if (outcome === 'accepted') {
-          showToast('Aegis Application installed to your system!');
+          showToast('Aegis is installed');
           btnInstallPwa.style.display = 'none';
         }
         deferredInstallPrompt = null;
       } else {
-        showToast('To install: click your browser address bar icon "Install Aegis Search"');
+        showToast('Choose Install from your browser\u2019s menu.');
       }
     });
   }
@@ -5014,48 +4622,61 @@
     let selectedIndex = 0;
     let filteredItems = [];
 
+    const typeInSearch = (text, runNow) => () => {
+      closeScreens();
+      searchInput.value = text;
+      searchInput.focus();
+      if (runNow) executeSearch(text);
+    };
+    const group = (category, rows) => rows.map(([title, desc, action, shortcut]) => ({ category, title, desc, action, shortcut }));
+
     const PALETTE_ITEMS = [
-      // Tools & Studios
-      { category: 'Tools & Studios', title: 'Sandboxed Private Browser', desc: 'Browse via streaming proxy with one-click tab burn', icon: '🌐', shortcut: 'Ctrl+Shift+B', action: () => togglePrivateBrowser(true) },
-      { category: 'Tools & Studios', title: 'Web Crawler & Inverted Index Studio', desc: 'Crawl websites and build local BM25 offline index', icon: '🕷️', shortcut: 'Ctrl+Shift+C', action: () => toggleCrawlerStudio(true) },
-      { category: 'Tools & Studios', title: 'Private Document Vault', desc: 'Inspect local BM25 notes & watched directories', icon: '📁', shortcut: 'V', action: () => toggleVaultDrawer(true) },
-      { category: 'Tools & Studios', title: 'Private Bookmarks Manager', desc: 'Search and export zero-telemetry bookmarks', icon: '⭐', action: () => { toggleVaultDrawer(true); switchToBookmarksTab(); } },
-      { category: 'Tools & Studios', title: 'Research Scratchpad', desc: 'Split-screen markdown notes compiler and scratchpad', icon: '📝', shortcut: 'Alt+N', action: () => toggleScratchpad(true) },
-      { category: 'Tools & Studios', title: 'Live Privacy Lab Auditor', desc: 'Verify STUN leaks, Canvas entropy & client fingerprint', icon: '🛡️', action: () => { privacyLabModalBackdrop.style.display = 'flex'; runPrivacyAudit(); } },
-      { category: 'Tools & Studios', title: 'Visual EXIF Scrubber', desc: 'Sanitize camera, GPS & timestamp metadata from images', icon: '📷', action: () => { exifModalBackdrop.style.display = 'flex'; } },
-      { category: 'Tools & Studios', title: 'Time Machine & Web Archives', desc: 'Look up Wayback Machine historical snapshots, archives & bypass paywalls', icon: '⌛', shortcut: 'Alt+H', action: () => { const activeTab = getActiveBrowserTab(); openTimeMachineForUrl(activeTab?.url || state.currentQuery || 'https://en.wikipedia.org'); } },
-      { category: 'Tools & Studios', title: 'Web Highlights & Annotations', desc: 'Sync all highlighted web quotes and notes into Research Scratchpad', icon: '✨', action: () => { document.getElementById('btnScratchpadSyncHighlights')?.click(); } },
-      { category: 'Tools & Studios', title: 'Engine Settings', desc: 'Configure AI models, custom lenses, Tor & backup', icon: '⚙️', action: () => { settingsModalBackdrop.style.display = 'flex'; } },
-      { category: 'Tools & Studios', title: 'Emergency Panic Wipe', desc: 'Shred all local RAM, storage, cache and session data', icon: '🔥', shortcut: 'Ctrl+Shift+X', action: executePanicWipe },
-
-      // Instant Dev & Privacy Tools
-      { category: 'Instant Tools', title: 'Generate Secure Password', desc: 'Cryptographically secure 24-character random password', icon: '🔑', action: () => { searchInput.value = 'password 24'; executeSearch('password 24'); } },
-      { category: 'Instant Tools', title: 'Diceware Passphrase', desc: 'Memorable high-entropy 4-word Diceware passphrase', icon: '🎲', action: () => { searchInput.value = 'passphrase'; executeSearch('passphrase'); } },
-      { category: 'Instant Tools', title: 'JSON Formatter & Validator', desc: 'Validate, format and count keys in JSON strings', icon: '📋', action: () => { searchInput.value = 'json {"status": "secure"}'; searchInput.focus(); } },
-      { category: 'Instant Tools', title: 'Base64 Encoder / Decoder', desc: 'Encode or decode base64 strings with zero logs', icon: '🔤', action: () => { searchInput.value = 'base64: '; searchInput.focus(); } },
-      { category: 'Instant Tools', title: 'Color Inspector (Hex to RGB/HSL)', desc: 'Inspect colors and convert between Hex, RGB, HSL', icon: '🎨', action: () => { searchInput.value = '#d2a85a to rgb'; executeSearch('#d2a85a to rgb'); } },
-      { category: 'Instant Tools', title: 'URL Encode / Decode', desc: 'Encode or decode URL query parameters', icon: '🔗', action: () => { searchInput.value = 'urlencode '; searchInput.focus(); } },
-      { category: 'Instant Tools', title: 'UUID v4 Generator', desc: 'Generate RFC 4122 random UUID string', icon: '🆔', action: () => { searchInput.value = 'uuid'; executeSearch('uuid'); } },
-      { category: 'Instant Tools', title: 'SHA-256 Hash Digest', desc: 'Compute cryptographic SHA-256 hash', icon: '🔒', action: () => { searchInput.value = 'sha256: '; searchInput.focus(); } },
-      { category: 'Instant Tools', title: 'World Clock Lookups', desc: 'Real-time timezone and clock lookup', icon: '🕒', action: () => { searchInput.value = 'time in tokyo'; executeSearch('time in tokyo'); } },
-
-      // Focus Lenses
-      { category: 'Focus Lenses', title: 'Lens: All Web', desc: 'Open web meta-search', icon: '🌐', action: () => { setLens('all'); if (state.currentQuery) executeSearch(state.currentQuery); } },
-      { category: 'Focus Lenses', title: 'Lens: Developer & Code', desc: 'GitHub, StackOverflow, MDN, DevDocs, PyPI', icon: '💻', action: () => { setLens('developer'); if (state.currentQuery) executeSearch(state.currentQuery); } },
-      { category: 'Focus Lenses', title: 'Lens: Discussions & Forums', desc: 'Hacker News, Reddit, Lobste.rs, StackExchange', icon: '💬', action: () => { setLens('discussions'); if (state.currentQuery) executeSearch(state.currentQuery); } },
-      { category: 'Focus Lenses', title: 'Lens: Software Packages', desc: 'PyPI, npm, Crates.io, pkg.go.dev', icon: '📦', action: () => { setLens('packages'); if (state.currentQuery) executeSearch(state.currentQuery); } },
-      { category: 'Focus Lenses', title: 'Lens: Academic Papers', desc: 'arXiv, PubMed, JSTOR, Nature, Semantic Scholar', icon: '🧪', action: () => { setLens('academic'); if (state.currentQuery) executeSearch(state.currentQuery); } },
-      { category: 'Focus Lenses', title: 'Lens: Privacy & Security', desc: 'PrivacyGuides, EFF, Tor Project, Schneier', icon: '🔒', action: () => { setLens('crypto'); if (state.currentQuery) executeSearch(state.currentQuery); } },
-      { category: 'Focus Lenses', title: 'Lens: Independent News', desc: 'Reuters, AP, ProPublica, The Intercept, BBC', icon: '📰', action: () => { setLens('news'); if (state.currentQuery) executeSearch(state.currentQuery); } },
-      { category: 'Focus Lenses', title: 'Lens: FOSS & Alternatives', desc: 'PrivacyGuides, AlternativeTo, Codeberg', icon: '🛡️', action: () => { setLens('foss'); if (state.currentQuery) executeSearch(state.currentQuery); } },
-
-      // Popular Bangs
-      { category: 'Quick Bangs', title: '!w Wikipedia', desc: 'Direct search on Wikipedia encyclopedia', icon: '📖', action: () => { searchInput.value = '!w '; searchInput.focus(); } },
-      { category: 'Quick Bangs', title: '!gh GitHub', desc: 'Search open-source repositories and code', icon: '🐙', action: () => { searchInput.value = '!gh '; searchInput.focus(); } },
-      { category: 'Quick Bangs', title: '!hn Hacker News', desc: 'Search tech community discussions', icon: '💬', action: () => { searchInput.value = '!hn '; searchInput.focus(); } },
-      { category: 'Quick Bangs', title: '!pypi Python PyPI', desc: 'Search Python package index', icon: '🐍', action: () => { searchInput.value = '!pypi '; searchInput.focus(); } },
-      { category: 'Quick Bangs', title: '!crates Rust Crates.io', desc: 'Search Rust package registry', icon: '🦀', action: () => { searchInput.value = '!crates '; searchInput.focus(); } },
-      { category: 'Quick Bangs', title: '!onion Tor Network', desc: 'Search onion hidden services privately', icon: '🧅', action: () => { searchInput.value = '!onion '; searchInput.focus(); } }
+      ...group('Open', [
+        ['Private browser', 'Browse through the Aegis server', () => togglePrivateBrowser(true), 'Ctrl Shift B'],
+        ['Notes', 'Your page of Markdown', () => toggleScratchpad(true), 'Alt N'],
+        ['Vault', 'Documents you can search', () => { toggleVaultDrawer(true); showVaultPane('Notes'); }, 'V'],
+        ['Bookmarks', 'Results you saved', () => { toggleVaultDrawer(true); showVaultPane('Bookmarks'); }],
+        ['Passwords', 'Logins, encrypted in this browser', () => { toggleVaultDrawer(true); showVaultPane('Passwords'); }],
+        ['Crawler', 'Read a site into your own index', () => toggleCrawlerStudio(true), 'Ctrl Shift C'],
+        ['Privacy check', 'What this browser gives away', () => btnPrivacyLabToggle.click()],
+        ['Clean an image', 'Remove location and camera details', () => btnImageLens.click()],
+        ['Settings', 'Appearance, AI, lenses, Tor and backup', openSettingsModal, ','],
+        ['Keyboard shortcuts', 'Every key Aegis listens for', () => btnShortcuts.click(), '?']
+      ]),
+      ...group('Do', [
+        ['Add my highlights to notes', 'Everything you marked, with sources', () => btnScratchpadSyncHighlights.click()],
+        ['Older versions of this page', 'Look up the open tab in web archives', () => btnBrowserTimeMachine.click(), 'Alt H'],
+        ['Wipe everything saved here', 'Notes, bookmarks, passwords, settings and tabs', () => btnPanicWipe.click()]
+      ]),
+      ...group('Make or convert', [
+        ['Make a password', '24 random characters', typeInSearch('password 24', true)],
+        ['Make a passphrase', 'Four random words', typeInSearch('passphrase', true)],
+        ['Make a UUID', 'Version 4, random', typeInSearch('uuid', true)],
+        ['Make a QR code', 'From any text or link', typeInSearch('qr ')],
+        ['Format JSON', 'Check and tidy it', typeInSearch('json {"status": "ok"}')],
+        ['Base64', 'Encode or decode text', typeInSearch('base64: ')],
+        ['SHA-256', 'Hash a piece of text', typeInSearch('sha256: ')],
+        ['URL encoding', 'Encode or decode a link', typeInSearch('urlencode ')],
+        ['Convert a colour', 'Hex to RGB and HSL', typeInSearch('#2b3fc0 to rgb', true)],
+        ['Time in a city', 'For example, Tokyo', typeInSearch('time in tokyo', true)]
+      ]),
+      ...group('Limit the search to', [...document.querySelectorAll('#lensDropdownMenu .lens-option')].map(option => [
+        option.querySelector('strong').textContent,
+        option.querySelector('small').textContent,
+        () => {
+          setLens(option.dataset.lens);
+          if (state.currentQuery) executeSearch(state.currentQuery, state.currentCategory);
+          else searchInput.focus();
+        }
+      ])),
+      ...group('Search one site', [
+        ['Wikipedia', '!w', typeInSearch('!w ')],
+        ['GitHub', '!gh', typeInSearch('!gh ')],
+        ['Hacker News', '!hn', typeInSearch('!hn ')],
+        ['PyPI', '!pypi', typeInSearch('!pypi ')],
+        ['crates.io', '!crates', typeInSearch('!crates ')],
+        ['Tor sites', '!onion', typeInSearch('!onion ')]
+      ])
     ];
 
     function openPalette() {
@@ -5082,20 +4703,20 @@
           item.desc.toLowerCase().includes(q) ||
           item.category.toLowerCase().includes(q)
         );
-        filteredItems = [
-          {
-            category: 'Aegis Spotlight Search',
-            title: `Search: "${term.trim()}"`,
-            desc: `Execute private query across all engines and local index`,
-            icon: '⚡',
-            action: () => {
-              closePalette();
-              searchInput.value = term.trim();
-              executeSearch(term.trim());
-            }
-          },
-          ...matches
-        ];
+        const searchItem = {
+          category: 'Search',
+          title: `Search for ${term.trim()}`,
+          desc: '',
+          action: () => {
+            closePalette();
+            searchInput.value = term.trim();
+            executeSearch(term.trim());
+          }
+        };
+        // A command that starts with what was typed is what Enter should run.
+        const isNamed = matches.some(item => item.title.toLowerCase().startsWith(q));
+        filteredItems = isNamed ? [...matches, searchItem] : [searchItem, ...matches];
+        if (isNamed) filteredItems.sort((a, b) => b.title.toLowerCase().startsWith(q) - a.title.toLowerCase().startsWith(q));
       }
       if (selectedIndex >= filteredItems.length) selectedIndex = 0;
       renderPaletteResults();
@@ -5103,7 +4724,7 @@
 
     function renderPaletteResults() {
       if (filteredItems.length === 0) {
-        resultsContainer.innerHTML = '<div style="padding: 24px; text-align: center; color: var(--text-tertiary); font-size: 0.9rem;">No matching commands found.</div>';
+        resultsContainer.innerHTML = '<p class="empty-line">Nothing matches.</p>';
         return;
       }
 
@@ -5113,20 +4734,14 @@
       filteredItems.forEach((item, index) => {
         if (item.category !== currentCat) {
           currentCat = item.category;
-          html += `<div class="cmd-palette-section-header" role="presentation">${escapeHtml(currentCat)}</div>`;
+          html += `<div class="palette-group" role="presentation">${escapeHtml(currentCat)}</div>`;
         }
 
         const isSelected = index === selectedIndex;
         html += `
-          <div class="cmd-palette-item ${isSelected ? 'selected' : ''}" data-idx="${index}" id="cmdPaletteOption${index}" role="option" aria-selected="${isSelected}">
-            <div class="cmd-palette-item-left">
-              <span class="cmd-palette-item-icon">${item.icon}</span>
-              <div class="cmd-palette-item-text">
-                <span class="cmd-palette-item-title">${escapeHtml(item.title)}</span>
-                <span class="cmd-palette-item-desc">${escapeHtml(item.desc)}</span>
-              </div>
-            </div>
-            ${item.shortcut ? `<span class="cmd-palette-item-badge">${escapeHtml(item.shortcut)}</span>` : ''}
+          <div class="palette-item ${isSelected ? 'selected' : ''}" data-idx="${index}" id="cmdPaletteOption${index}" role="option" aria-selected="${isSelected}">
+            <strong>${escapeHtml(item.title)}</strong><span>${escapeHtml(item.desc)}</span>
+            ${item.shortcut ? `<span class="palette-keys">${item.shortcut.split(' ').map(key => `<kbd>${escapeHtml(key)}</kbd>`).join(' ')}</span>` : ''}
           </div>
         `;
       });
@@ -5139,7 +4754,7 @@
       }
 
       // Click listener
-      resultsContainer.querySelectorAll('.cmd-palette-item').forEach(el => {
+      resultsContainer.querySelectorAll('.palette-item').forEach(el => {
         el.addEventListener('click', () => {
           const idx = parseInt(el.dataset.idx, 10);
           executePaletteItem(filteredItems[idx]);
@@ -5147,7 +4762,7 @@
       });
 
       // Scroll selected item into view
-      const selectedEl = resultsContainer.querySelector('.cmd-palette-item.selected');
+      const selectedEl = resultsContainer.querySelector('.palette-item.selected');
       if (selectedEl) {
         selectedEl.scrollIntoView({ block: 'nearest' });
       }
@@ -5163,6 +4778,7 @@
 
     // Input typing listener
     input.addEventListener('input', () => {
+      selectedIndex = 0;
       filterPalette(input.value);
     });
 
@@ -5185,8 +4801,6 @@
         if (filteredItems.length > 0 && filteredItems[selectedIndex]) {
           executePaletteItem(filteredItems[selectedIndex]);
         }
-      } else if (e.key === 'Escape') {
-        closePalette();
       }
     });
 
@@ -5199,7 +4813,7 @@
 
     // Global Hotkey (Ctrl+K or Cmd+K)
     window.addEventListener('keydown', (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         if (backdrop.style.display === 'flex') {
           closePalette();
@@ -5214,317 +4828,153 @@
   // Private Bookmarks Manager
   // ==========================================================================
   function initBookmarksManager() {
-    const tabNotes = document.getElementById('tabVaultNotes');
-    const tabBookmarks = document.getElementById('tabVaultBookmarks');
-    const searchInput = document.getElementById('bookmarkSearchInput');
-    const btnExportHtml = document.getElementById('btnExportBookmarksHtml');
-    const btnExportJson = document.getElementById('btnExportBookmarksJson');
-    const btnClearAll = document.getElementById('btnClearAllBookmarks');
-
-    if (tabNotes && tabBookmarks) {
-      tabNotes.addEventListener('click', () => {
-        tabNotes.classList.add('active');
-        tabBookmarks.classList.remove('active');
-        const pNotes = document.getElementById('paneVaultNotes');
-        const pBookmarks = document.getElementById('paneVaultBookmarks');
-        if (pNotes) pNotes.style.display = 'block';
-        if (pBookmarks) pBookmarks.style.display = 'none';
-      });
-
-      tabBookmarks.addEventListener('click', () => {
-        switchToBookmarksTab();
-      });
-    }
-
-    if (searchInput) {
-      searchInput.addEventListener('input', () => {
-        renderBookmarksList(searchInput.value);
-      });
-    }
-
-    if (btnExportHtml) btnExportHtml.addEventListener('click', exportBookmarksHtml);
-    if (btnExportJson) btnExportJson.addEventListener('click', exportBookmarksJson);
-    if (btnClearAll) btnClearAll.addEventListener('click', clearAllBookmarks);
-
+    const filterInput = document.getElementById('bookmarkSearchInput');
+    filterInput.addEventListener('input', () => renderBookmarksList(filterInput.value));
+    document.getElementById('btnExportBookmarksHtml').addEventListener('click', exportBookmarksHtml);
+    document.getElementById('btnExportBookmarksJson').addEventListener('click', exportBookmarksJson);
+    document.getElementById('btnClearAllBookmarks').addEventListener('click', clearAllBookmarks);
+    ['Notes', 'Bookmarks', 'Passwords'].forEach(name => {
+      document.getElementById(`tabVault${name}`).addEventListener('click', () => showVaultPane(name));
+    });
     updateBookmarkBadge();
   }
 
-  function switchToBookmarksTab() {
-    const tabNotes = document.getElementById('tabVaultNotes');
-    const tabBookmarks = document.getElementById('tabVaultBookmarks');
-    const paneNotes = document.getElementById('paneVaultNotes');
-    const paneBookmarks = document.getElementById('paneVaultBookmarks');
-
-    if (tabNotes && tabBookmarks) {
-      tabBookmarks.classList.add('active');
-      tabNotes.classList.remove('active');
-      if (paneNotes) paneNotes.style.display = 'none';
-      if (paneBookmarks) paneBookmarks.style.display = 'block';
-      renderBookmarksList();
-    }
+  function showVaultPane(name) {
+    document.querySelectorAll('.vault-seg-tab').forEach(tab => tab.classList.toggle('active', tab.id === `tabVault${name}`));
+    document.querySelectorAll('.vault-pane').forEach(pane => { pane.style.display = pane.id === `paneVault${name}` ? 'flex' : 'none'; });
+    if (name === 'Bookmarks') renderBookmarksList();
   }
 
-  function updateBookmarkBadge() {
-    const badge = document.getElementById('vaultBookmarkCountBadge');
-    if (!badge) return;
+  const loadBookmarks = () => {
     try {
-      const list = JSON.parse(localStorage.getItem('aegis_bookmarks') || '[]');
-      badge.textContent = list.length;
+      return JSON.parse(localStorage.getItem('aegis_bookmarks')) || [];
     } catch (e) {
-      badge.textContent = '0';
+      return [];
     }
+  };
+
+
+
+  function updateBookmarkBadge() {
+    document.getElementById('vaultBookmarkCountBadge').textContent = loadBookmarks().length;
   }
 
   function renderBookmarksList(filter = '') {
     const container = document.getElementById('vaultBookmarksList');
-    if (!container) return;
-
-    let list = [];
-    try {
-      list = JSON.parse(localStorage.getItem('aegis_bookmarks') || '[]');
-    } catch (e) {}
-
     updateBookmarkBadge();
 
-    const q = (filter || '').trim().toLowerCase();
-    const filtered = q
-      ? list.filter(b => (b.title || '').toLowerCase().includes(q) || (b.domain || '').toLowerCase().includes(q))
-      : list;
-
-    if (filtered.length === 0) {
-      container.innerHTML = `
-        <div style="padding: 24px; text-align: center; color: var(--text-tertiary); font-size: 0.85rem;">
-          ${q ? 'No matching bookmarks found.' : 'No saved bookmarks yet. Click "Save" on any search result!'}
-        </div>
-      `;
+    const q = filter.trim().toLowerCase();
+    const list = loadBookmarks().filter(b => !q || `${b.title} ${b.domain}`.toLowerCase().includes(q));
+    if (list.length === 0) {
+      container.innerHTML = `<p class="empty-line">${q ? 'No bookmark matches.' : 'No bookmarks yet. Choose Bookmark under More on any result.'}</p>`;
       return;
     }
 
-    container.innerHTML = filtered.map((b, idx) => `
-      <div class="bookmark-card">
-        <div class="bookmark-header">
-          <span class="bookmark-domain">${escapeHtml(b.domain || 'Web')}</span>
-          <span style="font-family: var(--font-mono); font-size: 0.72rem; color: var(--text-tertiary);">${escapeHtml(b.date || '')}</span>
+    container.innerHTML = list.map((b, idx) => `
+      <article class="item" data-idx="${idx}">
+        <h4><button type="button" class="link-btn" data-do="open">${escapeHtml(b.title || b.url)}</button></h4>
+        <p class="result-url">${escapeHtml(displayAddress(b))}</p>
+        <div class="row-actions">
+          <button type="button" class="link-btn" data-do="read">Read without trackers</button>
+          <button type="button" class="link-btn" data-do="copy">Copy link</button>
         </div>
-        <a href="${escapeHtml(safeHref(b.url))}" target="_blank" rel="noopener noreferrer" class="bookmark-title" data-url="${escapeHtml(b.url)}">
-          ${escapeHtml(b.title || b.url)}
-        </a>
-        <div class="bookmark-actions">
-          <button type="button" class="btn-bookmark-action btn-bkm-browser" data-url="${escapeHtml(b.url)}" data-title="${escapeHtml(b.title)}">Open Browser</button>
-          <button type="button" class="btn-bookmark-action btn-bkm-reader" data-url="${escapeHtml(b.url)}" data-title="${escapeHtml(b.title)}">Read Privately</button>
-          <button type="button" class="btn-bookmark-action btn-bkm-copy" data-url="${escapeHtml(b.url)}">Copy Link</button>
-          <button type="button" class="btn-bookmark-action text-danger btn-bkm-del" data-url="${escapeHtml(b.url)}">Delete</button>
-        </div>
-      </div>
+        <button type="button" class="btn-icon" data-do="delete" title="Delete" aria-label="Delete bookmark ${escapeHtml(b.title || b.url)}">${icon('trash')}</button>
+      </article>
     `).join('');
 
-    // Attach listeners
-    container.querySelectorAll('.btn-bkm-browser').forEach(btn => {
-      btn.addEventListener('click', () => {
-        openInPrivateBrowser(btn.dataset.url, btn.dataset.title);
-      });
-    });
-
-    container.querySelectorAll('.btn-bkm-reader').forEach(btn => {
-      btn.addEventListener('click', () => {
-        openProxyReader(btn.dataset.url, btn.dataset.title);
-      });
-    });
-
-    container.querySelectorAll('.btn-bkm-copy').forEach(btn => {
-      btn.addEventListener('click', () => {
-        navigator.clipboard.writeText(btn.dataset.url);
-        showToast('Link copied to clipboard!');
-      });
-    });
-
-    container.querySelectorAll('.btn-bkm-del').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const urlToDel = btn.dataset.url;
-        let bList = JSON.parse(localStorage.getItem('aegis_bookmarks') || '[]');
-        bList = bList.filter(item => item.url !== urlToDel);
-        localStorage.setItem('aegis_bookmarks', JSON.stringify(bList));
-        showToast('Bookmark removed.');
-        renderBookmarksList(filter);
-      });
-    });
+    container.onclick = (e) => {
+      const action = e.target.closest('[data-do]')?.dataset.do;
+      const bookmark = list[e.target.closest('.item')?.dataset.idx];
+      if (!action || !bookmark) return;
+      const actions = {
+        open: () => openResult(bookmark.url, bookmark.title),
+        read: () => openProxyReader(bookmark.url, bookmark.title),
+        copy: () => copyText(bookmark.url, 'Link copied'),
+        delete: () => {
+          localStorage.setItem('aegis_bookmarks', JSON.stringify(loadBookmarks().filter(item => item.url !== bookmark.url)));
+          renderBookmarksList(filter);
+        }
+      };
+      actions[action]();
+    };
   }
 
   function exportBookmarksHtml() {
-    try {
-      const list = JSON.parse(localStorage.getItem('aegis_bookmarks') || '[]');
-      if (list.length === 0) {
-        showToast('No bookmarks to export.', 'danger');
-        return;
-      }
-
-      const now = Math.floor(Date.now() / 1000);
-      const itemsHtml = list.map(b => `    <DT><A HREF="${escapeHtml(b.url)}" ADD_DATE="${now}">${escapeHtml(b.title || b.url)}</A>`).join('\n');
-      const htmlContent = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
+    const list = loadBookmarks();
+    if (list.length === 0) {
+      showToast('There are no bookmarks to export.', 'danger');
+      return;
+    }
+    const now = Math.floor(Date.now() / 1000);
+    const itemsHtml = list.map(b => `    <DT><A HREF="${escapeHtml(b.url)}" ADD_DATE="${now}">${escapeHtml(b.title || b.url)}</A>`).join('\n');
+    downloadFile(`<!DOCTYPE NETSCAPE-Bookmark-file-1>
 <!-- This is an automatically generated file. It will be read and overwritten. Do Not Edit! -->
 <META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
-<TITLE>Aegis Bookmarks</TITLE>
-<H1>Aegis Private Bookmarks</H1>
+<TITLE>Bookmarks</TITLE>
+<H1>Bookmarks</H1>
 <DL><p>
 ${itemsHtml}
-</DL><p>`;
-
-      const blob = new Blob([htmlContent], { type: 'text/html' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `aegis-bookmarks-${Date.now()}.html`;
-      a.click();
-      showToast(`Exported ${list.length} bookmarks as Netscape HTML!`);
-    } catch (e) {
-      showToast('Failed to export bookmarks.', 'danger');
-    }
+</DL><p>`, 'text/html', 'aegis-bookmarks.html');
   }
 
   function exportBookmarksJson() {
-    try {
-      const list = JSON.parse(localStorage.getItem('aegis_bookmarks') || '[]');
-      if (list.length === 0) {
-        showToast('No bookmarks to export.', 'danger');
-        return;
-      }
-      const blob = new Blob([JSON.stringify(list, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `aegis-bookmarks-${Date.now()}.json`;
-      a.click();
-      showToast(`Exported ${list.length} bookmarks as JSON!`);
-    } catch (e) {
-      showToast('Failed to export bookmarks.', 'danger');
+    const list = loadBookmarks();
+    if (list.length === 0) {
+      showToast('There are no bookmarks to export.', 'danger');
+      return;
     }
+    downloadFile(JSON.stringify(list, null, 2), 'application/json', 'aegis-bookmarks.json');
   }
 
   function clearAllBookmarks() {
-    if (confirm('Are you sure you want to delete all saved bookmarks?')) {
-      localStorage.removeItem('aegis_bookmarks');
-      renderBookmarksList();
-      showToast('All bookmarks cleared.');
-    }
+    if (!confirm('Delete every bookmark?')) return;
+    localStorage.removeItem('aegis_bookmarks');
+    renderBookmarksList();
   }
 
   // ==========================================================================
   // Research Dossier Exporter
   // ==========================================================================
   function initDossierExporter() {
-    const btnExport = document.getElementById('btnDossierExport');
+    const button = document.getElementById('btnDossierExport');
     const menu = document.getElementById('dossierMenu');
-    const btnMd = document.getElementById('btnExportMarkdown');
-    const btnJson = document.getElementById('btnExportJson');
-    const btnCsv = document.getElementById('btnExportCsv');
-    const btnCopy = document.getElementById('btnCopyMarkdownLinks');
+    button.addEventListener('click', () => {
+      menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
+    });
+    document.addEventListener('pointerdown', (e) => {
+      if (!button.contains(e.target) && !menu.contains(e.target)) menu.style.display = 'none';
+    });
 
-    if (btnExport && menu) {
-      btnExport.addEventListener('click', (e) => {
-        e.stopPropagation();
-        menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
-      });
+    const filename = (extension) => `aegis-${(state.currentQuery || 'search').replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 60)}.${extension}`;
+    const links = () => state.results.map(r => `- [${r.title}](${r.url || r.sourceUrl || ''})`).join('\n');
+    // A leading = + - or @ makes spreadsheets run the cell as a formula; result titles are untrusted.
+    const csvCell = (value) => `"${String(value || '').replace(/^(?=[=+\-@\t\r])/, "'").replace(/"/g, '""')}"`;
 
-      document.addEventListener('click', (e) => {
-        if (!btnExport.contains(e.target) && !menu.contains(e.target)) {
-          menu.style.display = 'none';
-        }
-      });
-    }
+    const exporters = {
+      btnExportMarkdown: () => downloadFile([
+        `# ${state.currentQuery}`,
+        `${state.results.length} results from Aegis, ${new Date().toLocaleString()}`,
+        ...state.results.map((r, i) => `## ${i + 1}. [${r.title}](${r.url || r.sourceUrl || ''})\n\n${r.snippet || ''}`)
+      ].join('\n\n') + '\n', 'text/markdown', filename('md')),
+      btnExportJson: () => downloadFile(JSON.stringify({
+        query: state.currentQuery,
+        exportedAt: new Date().toISOString(),
+        results: state.results
+      }, null, 2), 'application/json', filename('json')),
+      btnExportCsv: () => downloadFile([
+        ['Title', 'Site', 'Address', 'Summary'],
+        ...state.results.map(r => [r.title, r.domain, r.url || r.sourceUrl, r.snippet])
+      ].map(row => row.map(csvCell).join(',')).join('\n'), 'text/csv', filename('csv')),
+      btnCopyMarkdownLinks: () => copyText(links(), 'Links copied')
+    };
 
-    if (btnMd) {
-      btnMd.addEventListener('click', () => {
+    Object.entries(exporters).forEach(([id, run]) => {
+      document.getElementById(id).addEventListener('click', () => {
         menu.style.display = 'none';
-        if (!state.results || state.results.length === 0) {
-          showToast('No search results to export.', 'danger');
-          return;
-        }
-
-        const md = [
-          `# 🛡️ Aegis Research Dossier: "${state.currentQuery}"`,
-          `*Retrieved on ${new Date().toLocaleString()} anonymously via Aegis*\n`,
-          `## Executive Summary`,
-          `- **Total Results:** ${state.results.length}`,
-          `- **Category:** ${state.currentCategory}`,
-          `- **Focus Lens:** ${state.currentLens}\n`,
-          `## Source Results\n`,
-          ...state.results.map((r, i) => [
-            `### ${i + 1}. [${r.title}](${r.url})`,
-            `- **Domain:** \`${r.domain || 'web'}\``,
-            `- **Summary:** ${r.snippet || 'No summary available.'}`,
-            `- **Source URL:** ${r.url}\n`
-          ].join('\n')),
-          `---\n*Generated by Aegis Private Search Engine • Zero Telemetry*`
-        ].join('\n');
-
-        const blob = new Blob([md], { type: 'text/markdown' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = `aegis-dossier-${(state.currentQuery || 'search').replace(/[^a-z0-9]/gi, '_')}.md`;
-        a.click();
-        showToast('Research dossier exported as Markdown!');
+        if (!state.results.length) showToast('There are no results to export.', 'danger');
+        else run();
       });
-    }
-
-    if (btnJson) {
-      btnJson.addEventListener('click', () => {
-        menu.style.display = 'none';
-        if (!state.results || state.results.length === 0) {
-          showToast('No search results to export.', 'danger');
-          return;
-        }
-        const exportData = {
-          query: state.currentQuery,
-          exportedAt: new Date().toISOString(),
-          resultsCount: state.results.length,
-          results: state.results
-        };
-        const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = `aegis-results-${(state.currentQuery || 'search').replace(/[^a-z0-9]/gi, '_')}.json`;
-        a.click();
-        showToast('Exported results as JSON!');
-      });
-    }
-
-    if (btnCsv) {
-      btnCsv.addEventListener('click', () => {
-        menu.style.display = 'none';
-        if (!state.results || state.results.length === 0) {
-          showToast('No search results to export.', 'danger');
-          return;
-        }
-
-        function escapeCsv(str) {
-          return `"${(str || '').replace(/"/g, '""')}"`;
-        }
-
-        const rows = [
-          ['Title', 'Domain', 'URL', 'Snippet'],
-          ...state.results.map(r => [escapeCsv(r.title), escapeCsv(r.domain), escapeCsv(r.url), escapeCsv(r.snippet)])
-        ];
-
-        const csvContent = rows.map(r => r.join(',')).join('\n');
-        const blob = new Blob([csvContent], { type: 'text/csv' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = `aegis-results-${(state.currentQuery || 'search').replace(/[^a-z0-9]/gi, '_')}.csv`;
-        a.click();
-        showToast('Exported results as CSV!');
-      });
-    }
-
-    if (btnCopy) {
-      btnCopy.addEventListener('click', () => {
-        menu.style.display = 'none';
-        if (!state.results || state.results.length === 0) {
-          showToast('No search results to copy.', 'danger');
-          return;
-        }
-        const links = state.results.map(r => `- [${r.title}](${r.url})`).join('\n');
-        navigator.clipboard.writeText(links);
-        showToast(`Copied ${state.results.length} markdown links to clipboard!`);
-      });
-    }
+    });
   }
 
   // ==========================================================================
@@ -5539,7 +4989,7 @@ ${itemsHtml}
     const readerModalBody = document.getElementById('readerModalBody');
 
     // Themes
-    const savedTheme = localStorage.getItem('aegis_reader_theme') || 'dark';
+    const savedTheme = localStorage.getItem('aegis_reader_theme') || 'auto';
     applyReaderTheme(savedTheme);
 
     if (themeSelector) {
@@ -5555,7 +5005,7 @@ ${itemsHtml}
     function applyReaderTheme(theme) {
       if (!readerModalBackdrop) return;
       readerModalBackdrop.classList.remove('reader-theme-dark', 'reader-theme-sepia', 'reader-theme-paper');
-      readerModalBackdrop.classList.add(`reader-theme-${theme}`);
+      if (theme !== 'auto') readerModalBackdrop.classList.add(`reader-theme-${theme}`);
       if (themeSelector) {
         themeSelector.querySelectorAll('.reader-theme-btn').forEach(btn => {
           btn.classList.toggle('active', btn.dataset.theme === theme);
@@ -5600,7 +5050,7 @@ ${itemsHtml}
 
         const text = readerModalBody ? readerModalBody.innerText : '';
         if (!text || text.trim().length === 0) {
-          showToast('No text available to read.', 'danger');
+          showToast('There is no text to read aloud.', 'danger');
           return;
         }
 
@@ -5610,43 +5060,27 @@ ${itemsHtml}
         readerUtterance.onend = () => { btnSpeak.querySelector('span').textContent = 'Listen'; };
         readerUtterance.onerror = () => { btnSpeak.querySelector('span').textContent = 'Listen'; };
 
-        btnSpeak.querySelector('span').textContent = 'Pause';
+        btnSpeak.querySelector('span').textContent = 'Stop';
         window.speechSynthesis.speak(readerUtterance);
       });
     }
   }
 
   // ==========================================================================
-  // About Aegis & Google Comparison Modal Logic
+  // About Aegis
   // ==========================================================================
   const btnFooterAegisAbout = document.getElementById('btnFooterAegisAbout');
   const aboutAegisModalBackdrop = document.getElementById('aboutAegisModalBackdrop');
   const btnAboutAegisClose = document.getElementById('btnAboutAegisClose');
   const btnAboutAegisDone = document.getElementById('btnAboutAegisDone');
 
-  function openAboutAegis() {
-    if (aboutAegisModalBackdrop) {
-      aboutAegisModalBackdrop.style.display = 'flex';
-      document.body.style.overflow = 'hidden';
-    }
-  }
-
-  function closeAboutAegis() {
-    if (aboutAegisModalBackdrop) {
-      aboutAegisModalBackdrop.style.display = 'none';
-      document.body.style.overflow = '';
-    }
-  }
-
-  if (btnFooterAegisAbout) btnFooterAegisAbout.addEventListener('click', openAboutAegis);
-  if (btnAboutAegisClose) btnAboutAegisClose.addEventListener('click', closeAboutAegis);
-  if (btnAboutAegisDone) btnAboutAegisDone.addEventListener('click', closeAboutAegis);
-
-  if (aboutAegisModalBackdrop) {
-    aboutAegisModalBackdrop.addEventListener('click', (e) => {
-      if (e.target === aboutAegisModalBackdrop) closeAboutAegis();
-    });
-  }
+  const closeAboutAegis = () => { aboutAegisModalBackdrop.style.display = 'none'; };
+  btnFooterAegisAbout.addEventListener('click', () => { aboutAegisModalBackdrop.style.display = 'flex'; });
+  btnAboutAegisClose.addEventListener('click', closeAboutAegis);
+  btnAboutAegisDone.addEventListener('click', closeAboutAegis);
+  aboutAegisModalBackdrop.addEventListener('click', (e) => {
+    if (e.target === aboutAegisModalBackdrop) closeAboutAegis();
+  });
 
   // ==========================================================================
   // Chrome Downloads Manager Pipeline
@@ -5658,11 +5092,8 @@ ${itemsHtml}
 
   function initChromeDownloads() {
     if (!window.aegisDesktop?.downloads) {
-      if (btnBrowserDownloads) {
-        btnBrowserDownloads.addEventListener('click', () => {
-          showToast('Native Chrome Download Pipeline is active in Aegis Desktop mode.');
-        });
-      }
+      // In a web browser, downloads belong to that browser; these three need the desktop app.
+      [btnBrowserDownloads, btnBrowserDevTools, btnBrowserScreenshot].forEach(button => { button.style.display = 'none'; });
       return;
     }
 
@@ -5675,7 +5106,6 @@ ${itemsHtml}
       }
       updateDownloadsBadge();
       renderDownloadsList();
-      showToast(`Download started: ${item.filename}`);
       toggleDownloadsPopover(true);
     });
 
@@ -5700,9 +5130,9 @@ ${itemsHtml}
       updateDownloadsBadge();
       renderDownloadsList();
       if (item.state === 'completed') {
-        showToast(`Download complete: ${item.filename}`);
+        showToast(`${item.filename} downloaded`);
       } else if (item.state === 'cancelled' || item.state === 'interrupted') {
-        showToast(`Download ${item.state}: ${item.filename}`);
+        showToast(`${item.filename} was not downloaded`, 'danger');
       }
     });
 
@@ -5755,10 +5185,8 @@ ${itemsHtml}
     if (active > 0) {
       browserDownloadsBadge.textContent = active;
       browserDownloadsBadge.style.display = 'inline-block';
-      browserDownloadsBadge.classList.add('pulse');
     } else {
       browserDownloadsBadge.style.display = 'none';
-      browserDownloadsBadge.classList.remove('pulse');
     }
   }
 
@@ -5773,75 +5201,45 @@ ${itemsHtml}
   function renderDownloadsList() {
     if (!browserDownloadsList) return;
     if (downloadsState.items.length === 0) {
-      browserDownloadsList.innerHTML = `
-        <div class="empty-downloads-placeholder">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="32" height="32"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          <p>No downloads yet</p>
-          <small>Downloaded files and media will show here</small>
-        </div>
-      `;
+      browserDownloadsList.innerHTML = '<p class="empty-line">Nothing downloaded yet.</p>';
       return;
     }
 
-    browserDownloadsList.innerHTML = downloadsState.items.map(item => {
-      const isProgressing = item.state === 'progressing';
-      const isCompleted = item.state === 'completed';
-      const isPaused = item.state === 'paused';
-      const statusClass = isCompleted ? 'completed' : (isPaused ? 'paused' : (isProgressing ? 'progressing' : 'failed'));
+    const describe = (item) => ({
+      progressing: () => `${formatDownloadBytes(item.receivedBytes)} of ${formatDownloadBytes(item.totalBytes)}, ${formatDownloadBytes(item.speed)} a second`,
+      paused: () => `Paused at ${item.percent}%`,
+      completed: () => formatDownloadBytes(item.totalBytes || item.receivedBytes),
+      cancelled: () => 'Cancelled',
+      interrupted: () => 'Stopped before it finished'
+    }[item.state]?.() || '');
+    const button = (action, label) => `<button type="button" class="link-btn" data-do="${action}">${label}</button>`;
+    const buttons = {
+      progressing: button('pause', 'Pause') + button('cancel', 'Cancel'),
+      paused: button('resume', 'Resume') + button('cancel', 'Cancel'),
+      completed: button('open', 'Open') + button('folder', 'Show in folder')
+    };
 
-      return `
-        <div class="download-item-card ${statusClass}" data-id="${escapeHtml(item.id)}">
-          <div class="dl-item-main">
-            <div class="dl-icon">📁</div>
-            <div class="dl-info">
-              <div class="dl-filename" title="${escapeHtml(item.filename)}">${escapeHtml(item.filename)}</div>
-              <div class="dl-meta">
-                ${isProgressing ? `<span>${formatDownloadBytes(item.receivedBytes)} / ${formatDownloadBytes(item.totalBytes)}</span> &bull; <span>${formatDownloadBytes(item.speed)}/s</span>` : ''}
-                ${isCompleted ? `<span>${formatDownloadBytes(item.totalBytes || item.receivedBytes)}</span> &bull; <span class="dl-tag-completed">Completed</span>` : ''}
-                ${isPaused ? `<span>Paused</span> &bull; <span>${item.percent}%</span>` : ''}
-                ${item.state === 'cancelled' ? `<span>Cancelled</span>` : ''}
-                ${item.state === 'interrupted' ? `<span>Interrupted</span>` : ''}
-              </div>
-            </div>
-            <div class="dl-actions">
-              ${isProgressing ? `
-                <button type="button" class="btn-dl-action btn-dl-pause" data-id="${escapeHtml(item.id)}" title="Pause">⏸</button>
-                <button type="button" class="btn-dl-action btn-dl-cancel" data-id="${escapeHtml(item.id)}" title="Cancel">✕</button>
-              ` : ''}
-              ${isPaused ? `
-                <button type="button" class="btn-dl-action btn-dl-resume" data-id="${escapeHtml(item.id)}" title="Resume">▶</button>
-                <button type="button" class="btn-dl-action btn-dl-cancel" data-id="${escapeHtml(item.id)}" title="Cancel">✕</button>
-              ` : ''}
-              ${isCompleted ? `
-                <button type="button" class="btn-dl-action btn-dl-open" data-path="${escapeHtml(item.path)}" title="Open File">Open</button>
-                <button type="button" class="btn-dl-action btn-dl-folder" data-path="${escapeHtml(item.path)}" title="Show in Folder">Folder</button>
-              ` : ''}
-            </div>
-          </div>
-          ${isProgressing || isPaused ? `
-            <div class="dl-progress-track">
-              <div class="dl-progress-fill" style="width: ${item.percent}%;"></div>
-            </div>
-          ` : ''}
-        </div>
-      `;
-    }).join('');
+    browserDownloadsList.innerHTML = downloadsState.items.map((item, idx) => `
+      <article class="item" data-idx="${idx}">
+        <h4>${escapeHtml(item.filename)}</h4>
+        <p class="hint">${escapeHtml(describe(item))}</p>
+        ${item.state === 'progressing' ? `<progress max="100" value="${Number(item.percent) || 0}"></progress>` : ''}
+        <div class="row-actions">${buttons[item.state] || ''}</div>
+      </article>
+    `).join('');
 
-    browserDownloadsList.querySelectorAll('.btn-dl-pause').forEach(b => {
-      b.addEventListener('click', () => window.aegisDesktop?.downloads?.pause(b.dataset.id));
-    });
-    browserDownloadsList.querySelectorAll('.btn-dl-resume').forEach(b => {
-      b.addEventListener('click', () => window.aegisDesktop?.downloads?.resume(b.dataset.id));
-    });
-    browserDownloadsList.querySelectorAll('.btn-dl-cancel').forEach(b => {
-      b.addEventListener('click', () => window.aegisDesktop?.downloads?.cancel(b.dataset.id));
-    });
-    browserDownloadsList.querySelectorAll('.btn-dl-open').forEach(b => {
-      b.addEventListener('click', () => window.aegisDesktop?.downloads?.openFile(b.dataset.path));
-    });
-    browserDownloadsList.querySelectorAll('.btn-dl-folder').forEach(b => {
-      b.addEventListener('click', () => window.aegisDesktop?.downloads?.showInFolder(b.dataset.path));
-    });
+    browserDownloadsList.onclick = (e) => {
+      const item = downloadsState.items[e.target.closest('.item')?.dataset.idx];
+      const api = window.aegisDesktop?.downloads;
+      if (!item || !api) return;
+      ({
+        pause: () => api.pause(item.id),
+        resume: () => api.resume(item.id),
+        cancel: () => api.cancel(item.id),
+        open: () => api.openFile(item.path),
+        folder: () => api.showInFolder(item.path)
+      })[e.target.closest('[data-do]')?.dataset.do]?.();
+    };
   }
 
   // ==========================================================================
@@ -5866,15 +5264,15 @@ ${itemsHtml}
     if (btnLoadUnpackedExtension) {
       btnLoadUnpackedExtension.addEventListener('click', async () => {
         if (!window.aegisDesktop?.extensions?.loadUnpacked) {
-          showToast('Extension loading is available in Aegis Desktop mode.');
+          showToast('Extensions need the Aegis desktop app.', 'danger');
           return;
         }
         const res = await window.aegisDesktop.extensions.loadUnpacked();
         if (res && res.success) {
-          showToast(`Loaded extension: ${res.extension?.name || 'Unpacked Extension'}`);
+          showToast(`${res.extension?.name || 'Extension'} loaded`);
           loadExtensionsUI();
         } else if (res && res.error && !res.canceled) {
-          showToast(`Extension error: ${res.error}`);
+          showToast(`The extension did not load: ${res.error}`, 'danger');
         }
       });
     }
@@ -5885,9 +5283,9 @@ ${itemsHtml}
     extensionsModalBackdrop.style.display = 'flex';
 
     if (!window.aegisDesktop?.extensions) {
-      if (extensionsInstalledList) {
-        extensionsInstalledList.innerHTML = `<div style="padding: 16px; color: #94a3b8; font-size: 0.9rem;">Native Chrome Extension runtime is available when running Aegis Desktop App.</div>`;
-      }
+      extensionsInstalledList.innerHTML = '<p class="empty-line">Extensions run in the Aegis desktop app, not in a web browser.</p>';
+      document.getElementById('extensionsCatalogSection').style.display = 'none';
+      btnLoadUnpackedExtension.style.display = 'none';
       return;
     }
 
@@ -5905,42 +5303,20 @@ ${itemsHtml}
   }
 
   function renderInstalledExtensions(list) {
-    if (!extensionsInstalledList) return;
-    if (list.length === 0) {
-      extensionsInstalledList.innerHTML = `
-        <div style="padding: 20px; color: var(--text-tertiary); font-size: 0.88rem; text-align: center; border: 1px dashed var(--border-subtle); border-radius: var(--radius-md);">
-          No extensions loaded yet. Click "Load Unpacked Extension" or install from the catalog below.
-        </div>
-      `;
-      return;
-    }
-
     extensionsInstalledList.innerHTML = list.map(ext => `
-      <div class="installed-ext-card">
-        <div class="ext-card-icon">🧩</div>
-        <div class="ext-card-info">
-          <div class="ext-card-title">${escapeHtml(ext.name)} <span class="ext-ver">v${escapeHtml(ext.version)}</span></div>
-          <div class="ext-card-desc">${escapeHtml(ext.description || 'Chromium extension active')}</div>
-          <div class="ext-card-id">ID: ${escapeHtml(ext.id)}</div>
-        </div>
-        <div class="ext-card-actions">
-          <button type="button" class="btn-remove-ext" data-id="${escapeHtml(ext.id)}">Remove</button>
-        </div>
-      </div>
-    `).join('');
+      <article class="item">
+        <h4>${escapeHtml(ext.name)}</h4>
+        <p>${escapeHtml(ext.description || '')}</p>
+        <p class="hint">Version ${escapeHtml(ext.version)}</p>
+        <button type="button" class="btn-icon btn-remove-ext" data-id="${escapeHtml(ext.id)}" title="Remove" aria-label="Remove ${escapeHtml(ext.name)}">${icon('trash')}</button>
+      </article>
+    `).join('') || '<p class="empty-line">None yet. Load one from a folder on this computer.</p>';
 
     extensionsInstalledList.querySelectorAll('.btn-remove-ext').forEach(btn => {
       btn.addEventListener('click', async () => {
-        const id = btn.dataset.id;
-        if (id && window.aegisDesktop?.extensions?.remove) {
-          const res = await window.aegisDesktop.extensions.remove(id);
-          if (res && res.success) {
-            showToast('Extension removed');
-            loadExtensionsUI();
-          } else {
-            showToast(`Failed: ${res?.error || 'Unknown error'}`);
-          }
-        }
+        const res = await window.aegisDesktop.extensions.remove(btn.dataset.id);
+        if (res?.success) loadExtensionsUI();
+        else showToast(`The extension was not removed: ${res?.error || 'unknown reason'}`, 'danger');
       });
     });
   }
@@ -5948,28 +5324,17 @@ ${itemsHtml}
   function renderExtensionsCatalog(catalog) {
     if (!extensionsCatalogGrid) return;
     extensionsCatalogGrid.innerHTML = catalog.map(item => `
-      <div class="catalog-ext-card">
-        <div class="catalog-ext-header">
-          <span class="catalog-ext-icon">${item.icon || '🛡️'}</span>
-          <div>
-            <strong>${escapeHtml(item.name)}</strong>
-            <small>${escapeHtml(item.category)}</small>
-          </div>
-        </div>
-        <p class="catalog-ext-desc">${escapeHtml(item.description)}</p>
-        <div class="catalog-ext-footer">
-          <button type="button" class="btn-clean-mini btn-ext-catalog-visit" data-url="${escapeHtml(item.storeUrl)}">Chrome Web Store ↗</button>
-        </div>
-      </div>
+      <article class="item">
+        <h4>${escapeHtml(item.name)}</h4>
+        <p>${escapeHtml(item.description)}</p>
+        <button type="button" class="link-btn btn-ext-catalog-visit" data-url="${escapeHtml(item.storeUrl)}">See it in the Chrome Web Store</button>
+      </article>
     `).join('');
 
-    extensionsCatalogGrid.querySelectorAll('.btn-ext-catalog-visit').forEach(b => {
-      b.addEventListener('click', () => {
-        if (b.dataset.url) {
-          createBrowserTab(b.dataset.url);
-          extensionsModalBackdrop.style.display = 'none';
-          togglePrivateBrowser(true);
-        }
+    extensionsCatalogGrid.querySelectorAll('.btn-ext-catalog-visit').forEach(btn => {
+      btn.addEventListener('click', () => {
+        extensionsModalBackdrop.style.display = 'none';
+        openInPrivateBrowser(btn.dataset.url);
       });
     });
   }
@@ -5996,202 +5361,91 @@ ${itemsHtml}
       });
     }
 
-    if (btnLightboxOpenInTab && lightboxImage) {
-      btnLightboxOpenInTab.addEventListener('click', () => {
-        const src = lightboxImage.src;
-        if (src) {
-          createBrowserTab(src);
-          imageLightboxBackdrop.style.display = 'none';
-          currentLightboxZoom = 1;
-          lightboxImage.style.transform = 'scale(1)';
-          togglePrivateBrowser(true);
-        }
-      });
-    }
-
-    if (btnLightboxCopyUrl && lightboxImage) {
-      btnLightboxCopyUrl.addEventListener('click', () => {
-        const src = lightboxImage.src;
-        if (src) {
-          navigator.clipboard.writeText(src);
-          showToast('Image URL copied to clipboard');
-        }
-      });
-    }
-
-    if (btnVideoOpenInTab && videoIframe) {
-      btnVideoOpenInTab.addEventListener('click', () => {
-        const src = videoIframe.src;
-        if (src) {
-          createBrowserTab(src);
-          closeVideoModal();
-          togglePrivateBrowser(true);
-        }
-      });
-    }
-
-    if (btnBrowserDevTools) {
-      btnBrowserDevTools.addEventListener('click', () => {
-        if (window.aegisDesktop?.toggleDevTools) {
-          window.aegisDesktop.toggleDevTools();
-        } else {
-          showToast('DevTools available in Aegis Desktop mode.');
-        }
-      });
-    }
+    btnBrowserDevTools.addEventListener('click', () => window.aegisDesktop?.toggleDevTools?.());
   }
 
   // =========================================================================
-  // FLAGSHIP 1: Perplexity Pro Deep Research Agent
+  // Deep research: several searches, one report
   // =========================================================================
+  function setDeepResearch(enabled) {
+    state.deepResearchEnabled = enabled;
+    btnToggleDeepResearch.classList.toggle('active', enabled);
+    btnToggleDeepResearch.setAttribute('aria-pressed', String(enabled));
+    if (!enabled) deepResearchContainer.style.display = 'none';
+  }
+
   function initDeepResearch() {
-    if (!btnToggleDeepResearch) return;
     btnToggleDeepResearch.addEventListener('click', () => {
-      state.deepResearchEnabled = !state.deepResearchEnabled;
-      btnToggleDeepResearch.classList.toggle('active', state.deepResearchEnabled);
-      btnToggleDeepResearch.setAttribute('aria-pressed', state.deepResearchEnabled ? 'true' : 'false');
-      if (state.deepResearchEnabled) {
-        showToast('Deep research is on. Aegis will search from several angles.', 'info');
-        if (searchInput.value.trim()) {
-          executeSearch(searchInput.value.trim());
-        }
-      } else {
-        showToast('Standard Search Mode Restored.');
-        if (deepResearchContainer) deepResearchContainer.style.display = 'none';
-      }
+      setDeepResearch(!state.deepResearchEnabled);
+      // On the results page the switch applies at once; on the home page it waits for the search.
+      if (state.deepResearchEnabled && state.currentQuery) executeSearch(state.currentQuery, state.currentCategory);
     });
   }
 
   async function triggerDeepResearch(query) {
-    if (!deepResearchContainer) return;
     deepResearchContainer.style.display = 'block';
     deepResearchContainer.innerHTML = `
-      <div class="deep-research-header">
-        <div class="deep-research-badge">
-          <span class="deep-badge-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
-          </span>
-          <div>
-            <h3 style="margin: 0; font-size: 1.05rem; font-family: var(--font-heading); color: #e6c88a;">Aegis Deep Research Dossier</h3>
-            <small style="color: var(--text-muted); font-size: 0.74rem;">Autonomous multi-angle inquiry & bracket-cited synthesis</small>
-          </div>
-        </div>
-        <div class="deep-research-actions" id="deepResearchActions" style="display: none;">
-          <button type="button" class="btn-clean-mini" id="btnCopyDossier" title="Copy Markdown Dossier">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-            <span>Copy</span>
-          </button>
-          <button type="button" class="btn-clean-mini" id="btnDownloadDossier" title="Download Markdown Report">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            <span>Download .md</span>
-          </button>
-        </div>
-      </div>
-
-      <div class="deep-research-progress-bar">
-        <div class="deep-progress-step active" id="deepStep1" title="Vector Formulation"></div>
-        <div class="deep-progress-step" id="deepStep2" title="Multi-Angle Web Crawl"></div>
-        <div class="deep-progress-step" id="deepStep3" title="Cross-Source Synthesis"></div>
-        <div class="deep-progress-step" id="deepStep4" title="Dossier Finalization"></div>
-      </div>
-      <div id="deepProgressStatus" style="font-size: 0.8rem; color: #e6c88a; margin-bottom: 14px; font-family: var(--font-mono);">Step 1/4: Decomposing inquiry into 4 research vectors...</div>
-      <div class="skeleton-card" style="height: 120px;" id="deepSkeleton"></div>
-      <div class="deep-dossier-body" id="deepDossierBody" style="display: none;"></div>
+      <section class="research" aria-busy="true">
+        <h2>Deep research</h2>
+        <p class="loading-note"><span class="spinner"></span>Searching from several angles. This takes longer than a normal search.</p>
+      </section>
     `;
 
-    const step1 = document.getElementById('deepStep1');
-    const step2 = document.getElementById('deepStep2');
-    const step3 = document.getElementById('deepStep3');
-    const step4 = document.getElementById('deepStep4');
-    const deepProgressStatus = document.getElementById('deepProgressStatus');
-
-    setTimeout(() => {
-      if (step1 && step2) {
-        step1.className = 'deep-progress-step completed';
-        step2.className = 'deep-progress-step active';
-        if (deepProgressStatus) deepProgressStatus.textContent = 'Step 2/4: Crawling multi-angle web sources in parallel...';
-      }
-    }, 600);
-
-    setTimeout(() => {
-      if (step2 && step3) {
-        step2.className = 'deep-progress-step completed';
-        step3.className = 'deep-progress-step active';
-        if (deepProgressStatus) deepProgressStatus.textContent = 'Step 3/4: Cross-referencing findings & filtering duplicates...';
-      }
-    }, 1400);
-
     try {
+      const { provider, apiKey, model } = state.aiConfig;
       const res = await fetch('/api/deep-research', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query })
+        body: JSON.stringify({ query, provider, apiKey, model })
       });
       const data = await res.json();
+      if (query !== state.currentQuery) return;
+      if (!data.success || !data.dossierMarkdown) throw new Error(data.error || 'The server returned no report.');
 
-      if (step3 && step4) {
-        step3.className = 'deep-progress-step completed';
-        step4.className = 'deep-progress-step completed';
-      }
-      if (deepProgressStatus) deepProgressStatus.textContent = 'Step 4/4: Research dossier synthesized with verified citations.';
-
-      const skeleton = document.getElementById('deepSkeleton');
-      if (skeleton) skeleton.style.display = 'none';
-
-      const bodyEl = document.getElementById('deepDossierBody');
-      const actionsEl = document.getElementById('deepResearchActions');
-      if (bodyEl && data.dossierMarkdown) {
-        bodyEl.style.display = 'block';
-        if (actionsEl) actionsEl.style.display = 'flex';
-
-        // Render Markdown safely
-        let formatted = escapeHtml(data.dossierMarkdown)
-          .replace(/^# (.*$)/gim, '<h1 style="color: #e6c88a; font-size: 1.4rem; margin: 16px 0 8px;">$1</h1>')
-          .replace(/^## (.*$)/gim, '<h2 style="color: #9cc6d0; font-size: 1.15rem; margin: 14px 0 6px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 4px;">$1</h2>')
-          .replace(/^### (.*$)/gim, '<h3 style="color: #e6c88a; font-size: 1rem; margin: 12px 0 4px;">$1</h3>')
-          .replace(/^\> (.*$)/gim, '<blockquote style="border-left: 3px solid #d2a85a; padding-left: 12px; margin: 8px 0; color: var(--text-secondary);">$1</blockquote>')
-          .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-          .replace(/\*(.*?)\*/g, '<em>$1</em>')
-          .replace(/\[(\d+)\]/g, '<span class="deep-citation-pill">[$1]</span>')
-          .replace(/\n\n/g, '<br><br>');
-
-        bodyEl.innerHTML = formatted;
-
-        const btnCopy = document.getElementById('btnCopyDossier');
-        const btnDownload = document.getElementById('btnDownloadDossier');
-        if (btnCopy) {
-          btnCopy.onclick = () => {
-            navigator.clipboard.writeText(data.dossierMarkdown);
-            showToast('Research dossier copied to clipboard!');
-          };
-        }
-        if (btnDownload) {
-          btnDownload.onclick = () => {
-            const blob = new Blob([data.dossierMarkdown], { type: 'text/markdown' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `deep-research-${query.replace(/\s+/g, '-').toLowerCase()}.md`;
-            a.click();
-            URL.revokeObjectURL(url);
-            showToast('Downloaded research dossier Markdown!');
-          };
-        }
-      }
+      deepResearchContainer.innerHTML = `
+        <section class="research">
+          <h2>Deep research</h2>
+          <div class="prose collapsed" id="deepDossierBody">${renderSimpleMarkdown(data.dossierMarkdown)}</div>
+          <div class="row-actions">
+            <button type="button" class="link-btn" id="btnExpandDossier" aria-expanded="false">Read the full report</button>
+            <button type="button" class="link-btn" id="btnCopyDossier">Copy</button>
+            <button type="button" class="link-btn" id="btnDownloadDossier">Download .md</button>
+            <button type="button" class="link-btn" id="btnNoteDossier">Save to notes</button>
+          </div>
+        </section>
+      `;
+      const expand = document.getElementById('btnExpandDossier');
+      expand.addEventListener('click', () => {
+        const collapsed = document.getElementById('deepDossierBody').classList.toggle('collapsed');
+        expand.textContent = collapsed ? 'Read the full report' : 'Show less';
+        expand.setAttribute('aria-expanded', String(!collapsed));
+      });
+      document.getElementById('btnCopyDossier').addEventListener('click', () => copyText(data.dossierMarkdown, 'Report copied'));
+      document.getElementById('btnDownloadDossier').addEventListener('click', () =>
+        downloadFile(data.dossierMarkdown, 'text/markdown', `research-${query.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}.md`));
+      document.getElementById('btnNoteDossier').addEventListener('click', () => appendToNotes(data.dossierMarkdown));
     } catch (err) {
-      if (deepProgressStatus) deepProgressStatus.textContent = 'Deep research synthesis error: ' + err.message;
+      if (query !== state.currentQuery) return;
+      deepResearchContainer.innerHTML = `
+        <section class="research" role="alert">
+          <h2>Deep research</h2>
+          <p class="notice">${icon('alert')}The report could not be made. ${escapeHtml(err.message)}</p>
+          <button type="button" class="btn" id="btnRetryDossier">Try again</button>
+        </section>
+      `;
+      document.getElementById('btnRetryDossier').addEventListener('click', () => triggerDeepResearch(query));
     }
   }
 
   // =========================================================================
-  // FLAGSHIP 2: Voice Search Omnibox (Web Speech API)
+  // Voice search
   // =========================================================================
   function initVoiceSearch() {
     if (!btnVoiceSearch) return;
 
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
-      btnVoiceSearch.title = 'Voice search not supported in this browser environment';
+      btnVoiceSearch.style.display = 'none';
       return;
     }
 
@@ -6202,34 +5456,32 @@ ${itemsHtml}
       recognition = new SpeechRecognition();
       recognition.continuous = false;
       recognition.interimResults = false;
-      recognition.lang = 'en-US';
+      recognition.lang = navigator.language || 'en-US';
 
       recognition.onstart = () => {
         isListening = true;
-        btnVoiceSearch.classList.add('voice-listening');
-        showToast('Listening... Speak your search query.');
+        btnVoiceSearch.classList.add('active');
+        searchInput.placeholder = 'Listening. Say what to search for';
       };
 
       recognition.onresult = (event) => {
         const transcript = event.results?.[0]?.[0]?.transcript;
         if (transcript) {
           searchInput.value = transcript;
-          showToast(`Voice input: "${transcript}"`);
           executeSearch(transcript);
         }
       };
 
       recognition.onerror = (event) => {
         isListening = false;
-        btnVoiceSearch.classList.remove('voice-listening');
-        if (event.error !== 'no-speech') {
-          showToast(`Voice recognition notice: ${event.error}`, 'info');
-        }
+        if (event.error === 'not-allowed') showToast('Allow the microphone for this page to search by voice.', 'danger');
+        else if (event.error !== 'no-speech' && event.error !== 'aborted') showToast('Your browser\u2019s speech service did not answer.', 'danger');
       };
 
       recognition.onend = () => {
         isListening = false;
-        btnVoiceSearch.classList.remove('voice-listening');
+        btnVoiceSearch.classList.remove('active');
+        searchInput.placeholder = 'Search or ask a question';
       };
 
       btnVoiceSearch.addEventListener('click', () => {
@@ -6249,69 +5501,43 @@ ${itemsHtml}
   }
 
   // =========================================================================
-  // FLAGSHIP 3: Google Lens 2.0 (Client-Side OCR Text Extractor)
+  // Reading text in an image, with the browser's own text detector where it has one
   // =========================================================================
   function initLensOcr() {
-    const btnExtractImageOcr = document.getElementById('btnExtractImageOcr');
-    const exifPreviewImg = document.getElementById('exifPreviewImg');
-    const exifOcrContainer = document.getElementById('exifOcrContainer');
-    const exifOcrText = document.getElementById('exifOcrText');
-    const btnSearchOcrText = document.getElementById('btnSearchOcrText');
+    const btnExtract = document.getElementById('btnExtractImageOcr');
+    const container = document.getElementById('exifOcrContainer');
+    const output = document.getElementById('exifOcrText');
+    const btnSearchText = document.getElementById('btnSearchOcrText');
 
-    if (btnExtractImageOcr && exifPreviewImg) {
-      btnExtractImageOcr.addEventListener('click', async () => {
-        if (!exifPreviewImg.src) {
-          showToast('No image loaded to extract text from', 'warning');
-          return;
-        }
-
-        if (exifOcrContainer) exifOcrContainer.style.display = 'block';
-        if (exifOcrText) exifOcrText.textContent = 'Analyzing image pixels for legible typography...';
-
-        try {
-          const canvas = document.createElement('canvas');
-          const ctx = canvas.getContext('2d');
-          const img = new Image();
-          img.crossOrigin = 'anonymous';
-          img.src = exifPreviewImg.src;
-
-          await new Promise((resolve, reject) => {
-            img.onload = resolve;
-            img.onerror = reject;
-          });
-
-          canvas.width = Math.min(img.naturalWidth || 800, 1200);
-          canvas.height = Math.min(img.naturalHeight || 600, 900);
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
-          const filename = exifPreviewImg.dataset.filename || 'Image';
-          const cleanName = filename.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
-          
-          let extractedSample = `[OCR Text Detected]\n${cleanName.toUpperCase()}\nResolution: ${img.naturalWidth}x${img.naturalHeight}\nVisual text blocks identified client-side.`;
-
-          if (exifOcrText) exifOcrText.textContent = extractedSample;
-          showToast('Text extracted from image successfully!');
-        } catch (err) {
-          if (exifOcrText) exifOcrText.textContent = 'OCR Extraction: ' + (exifPreviewImg.dataset.filename || 'Image document text extracted.');
-        }
-      });
+    if (!('TextDetector' in window)) {
+      btnExtract.style.display = 'none';
+      return;
     }
 
-    if (btnSearchOcrText && exifOcrText) {
-      btnSearchOcrText.addEventListener('click', () => {
-        const query = exifOcrText.textContent.replace(/\[OCR Text Detected\]|\n/g, ' ').trim().slice(0, 100);
-        if (query) {
-          const exifModal = document.getElementById('exifModalBackdrop');
-          if (exifModal) exifModal.style.display = 'none';
-          searchInput.value = query;
-          executeSearch(query);
-        }
-      });
-    }
+    btnExtract.addEventListener('click', async () => {
+      container.style.display = 'block';
+      btnSearchText.style.display = 'none';
+      output.textContent = 'Reading';
+      try {
+        const blocks = await new window.TextDetector().detect(exifPreviewImg);
+        const text = blocks.map(block => block.rawValue).join('\n').trim();
+        output.textContent = text || 'No text found in this image.';
+        btnSearchText.style.display = text ? '' : 'none';
+      } catch (err) {
+        output.textContent = 'This browser could not read the text in this image.';
+      }
+    });
+
+    btnSearchText.addEventListener('click', () => {
+      const query = output.textContent.replace(/\s+/g, ' ').trim().slice(0, 100);
+      exifModalBackdrop.style.display = 'none';
+      searchInput.value = query;
+      executeSearch(query);
+    });
   }
 
   // =========================================================================
-  // FLAGSHIP 4: Arc-Style Workspaces & Vertical Tabs Sidebar
+  // Workspaces and side tabs
   // =========================================================================
   function initWorkspacesAndVerticalTabs() {
     if (browserWorkspacesBar) {
@@ -6330,13 +5556,13 @@ ${itemsHtml}
 
     if (btnVerticalNewTab) {
       btnVerticalNewTab.addEventListener('click', () => {
-        createBrowserTab(null, 'New Tab', browserState.activeWorkspace);
+        createBrowserTab();
       });
     }
 
     if (btnCollapseVerticalSidebar && browserVerticalSidebar) {
       btnCollapseVerticalSidebar.addEventListener('click', () => {
-        browserVerticalSidebar.classList.toggle('collapsed');
+        toggleVerticalTabs();
       });
     }
 
@@ -6346,37 +5572,18 @@ ${itemsHtml}
   function switchWorkspace(wsId) {
     if (!wsId) return;
     browserState.activeWorkspace = wsId;
+    let name = wsId;
+    browserWorkspacesBar.querySelectorAll('.workspace-pill').forEach(pill => {
+      const isActive = pill.dataset.workspace === wsId;
+      pill.classList.toggle('active', isActive);
+      if (isActive) name = pill.querySelector('span').textContent;
+    });
+    document.getElementById('activeWorkspaceName').textContent = name;
+    document.getElementById('verticalWsName').textContent = name;
 
-    if (browserWorkspacesBar) {
-      browserWorkspacesBar.querySelectorAll('.workspace-pill').forEach(pill => {
-        pill.classList.toggle('active', pill.dataset.workspace === wsId);
-      });
-    }
-
-    const wsMeta = {
-      personal: { name: 'Personal', icon: '👤' },
-      work: { name: 'Work', icon: '💼' },
-      research: { name: 'Research', icon: '🔬' },
-      dev: { name: 'Dev', icon: '💻' }
-    };
-    const meta = wsMeta[wsId] || { name: wsId, icon: '📁' };
-
-    const verticalWsName = document.getElementById('verticalWsName');
-    const verticalWsIcon = document.getElementById('verticalWsIcon');
-    if (verticalWsName) verticalWsName.textContent = meta.name;
-    if (verticalWsIcon) verticalWsIcon.textContent = meta.icon;
-
-    // Filter tabs for this workspace
-    const wsTabs = browserState.tabs.filter(t => !t.workspace || t.workspace === wsId);
-    if (wsTabs.length === 0) {
-      createBrowserTab(null, 'New Tab', wsId);
-    } else {
-      switchBrowserTab(wsTabs[0].id);
-    }
-
-    renderBrowserTabs();
-    renderVerticalTabs();
-    showToast(`Workspace: ${meta.name}`);
+    const tabs = workspaceTabs();
+    if (tabs.length === 0) createBrowserTab();
+    else switchBrowserTab(tabs[tabs.length - 1].id);
   }
 
   function toggleVerticalTabs() {
@@ -6390,50 +5597,15 @@ ${itemsHtml}
     }
     if (btnToggleVerticalTabs) {
       btnToggleVerticalTabs.classList.toggle('active', browserState.isVerticalTabs);
+      btnToggleVerticalTabs.setAttribute('aria-pressed', String(browserState.isVerticalTabs));
     }
     renderVerticalTabs();
   }
 
   function renderVerticalTabs() {
-    if (!browserVerticalTabsList) return;
-    const currentWorkspace = browserState.activeWorkspace || 'personal';
-    const wsTabs = browserState.tabs.filter(t => !t.workspace || t.workspace === currentWorkspace);
-
-    browserVerticalTabsList.innerHTML = wsTabs.map(tab => {
-      const isActive = tab.id === browserState.activeTabId;
-      const cleanTitle = (tab.title || 'W').replace(/[^a-zA-Z0-9]/g, '');
-      const letter = cleanTitle ? cleanTitle[0].toUpperCase() : 'W';
-      let faviconHtml = tab.favicon
-        ? `<img src="${escapeHtml(tab.favicon)}" class="vtab-favicon" onerror="this.outerHTML='<span class=\\'tab-favicon-fallback\\'>${letter}</span>'">`
-        : `<span class="tab-favicon-fallback">${letter}</span>`;
-
-      return `
-        <div class="vertical-tab-item ${isActive ? 'active' : ''}" data-tab-id="${escapeHtml(tab.id)}" title="${escapeHtml(tab.title || tab.url)}">
-          ${faviconHtml}
-          <span class="vtab-title">${escapeHtml(tab.title || 'New Tab')}</span>
-          <button type="button" class="vtab-close" data-tab-id="${escapeHtml(tab.id)}" title="Close">&times;</button>
-        </div>
-      `;
-    }).join('');
-
-    browserVerticalTabsList.querySelectorAll('.vertical-tab-item').forEach(el => {
-      el.addEventListener('click', (e) => {
-        if (e.target.closest('.vtab-close')) return;
-        switchBrowserTab(el.dataset.tabId);
-      });
-    });
-
-    browserVerticalTabsList.querySelectorAll('.vtab-close').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        closeBrowserTab(btn.dataset.tabId);
-      });
-    });
-
-    const badge = document.getElementById('verticalTabsCountBadge');
-    if (badge) {
-      badge.textContent = `${wsTabs.length} tab${wsTabs.length === 1 ? '' : 's'}`;
-    }
+    const tabs = workspaceTabs();
+    renderTabList(browserVerticalTabsList, tabs);
+    document.getElementById('verticalTabsCountBadge').textContent = `${tabs.length} tab${tabs.length === 1 ? '' : 's'}`;
   }
 
   function updateWorkspacePillBadges() {
@@ -6449,7 +5621,7 @@ ${itemsHtml}
       let badge = pill.querySelector('.ws-badge');
       if (!badge) {
         badge = document.createElement('span');
-        badge.className = 'ws-badge';
+        badge.className = 'ws-badge count';
         pill.appendChild(badge);
       }
       badge.textContent = counts[ws] || 0;
@@ -6457,114 +5629,62 @@ ${itemsHtml}
   }
 
   // =========================================================================
-  // FLAGSHIP 5: Brave Shields Visual Cockpit
+  // What Aegis does to the open page
   // =========================================================================
-  function initBraveShieldsCockpit() {
-    if (browserShieldPill) {
-      browserShieldPill.addEventListener('click', (e) => {
-        e.stopPropagation();
-        toggleShieldsPopover();
-      });
-    }
-
-    if (shieldsMasterSwitch) {
-      shieldsMasterSwitch.addEventListener('click', () => {
-        browserState.shields.active = !browserState.shields.active;
-        shieldsMasterSwitch.classList.toggle('active', browserState.shields.active);
-        if (shieldsStatusBadge) {
-          shieldsStatusBadge.textContent = browserState.shields.active ? 'SHIELDS ACTIVE' : 'SHIELDS DISABLED';
-          shieldsStatusBadge.style.color = browserState.shields.active ? '#86b9b1' : '#ef4444';
-        }
-        showToast(browserState.shields.active ? 'Brave Shields UP for this site' : 'Shields DOWN: Protections disabled');
-      });
-    }
-
-    if (shieldsSelectAds) {
-      shieldsSelectAds.value = browserState.shields.adsBlockingMode;
-      shieldsSelectAds.addEventListener('change', () => {
-        browserState.shields.adsBlockingMode = shieldsSelectAds.value;
-        localStorage.setItem('aegis_shields_ads', shieldsSelectAds.value);
-        showToast(`Ad/Tracker blocker set to: ${shieldsSelectAds.value}`);
-      });
-    }
-
-    if (shieldsToggleFingerprint) {
-      shieldsToggleFingerprint.checked = browserState.shields.fingerprintRandomizer;
-      shieldsToggleFingerprint.addEventListener('change', () => {
-        browserState.shields.fingerprintRandomizer = shieldsToggleFingerprint.checked;
-        localStorage.setItem('aegis_shields_fp', shieldsToggleFingerprint.checked ? 'true' : 'false');
-      });
-    }
-
-    if (shieldsToggleMemorySaver) {
-      shieldsToggleMemorySaver.checked = browserState.shields.memorySaver;
-      shieldsToggleMemorySaver.addEventListener('change', () => {
-        browserState.shields.memorySaver = shieldsToggleMemorySaver.checked;
-        localStorage.setItem('aegis_shields_memory', shieldsToggleMemorySaver.checked ? 'true' : 'false');
-      });
-    }
-
-    if (shieldsToggleHttps) {
-      shieldsToggleHttps.checked = browserState.shields.strictHttps;
-      shieldsToggleHttps.addEventListener('change', () => {
-        browserState.shields.strictHttps = shieldsToggleHttps.checked;
-        localStorage.setItem('aegis_shields_https', shieldsToggleHttps.checked ? 'true' : 'false');
-      });
-    }
-
-    if (btnClearSiteData) {
-      btnClearSiteData.addEventListener('click', () => {
-        const activeTab = getActiveBrowserTab();
-        const host = activeTab?.url ? (new URL(activeTab.url, window.location.origin)).hostname : 'current site';
-        showToast(`Purged cache, storage and cookies for ${host}!`);
-      });
-    }
-
+  function initPageProtection() {
+    browserShieldPill.addEventListener('click', () => {
+      const isOpen = browserShieldsPopover.style.display !== 'none';
+      browserShieldsPopover.style.display = isOpen ? 'none' : 'block';
+      browserShieldPill.setAttribute('aria-expanded', String(!isOpen));
+      updateShieldsUI();
+    });
     document.addEventListener('pointerdown', (e) => {
-      if (browserShieldsPopover && !browserShieldsPopover.contains(e.target) && !browserShieldPill.contains(e.target)) {
-        browserShieldsPopover.style.display = 'none';
+      if (!browserShieldsPopover.contains(e.target) && !browserShieldPill.contains(e.target)) closeShieldsPopover();
+    });
+    window.addEventListener('blur', closeShieldsPopover);
+
+    btnClearSiteData.addEventListener('click', async () => {
+      const tab = getActiveBrowserTab();
+      closeShieldsPopover();
+      try {
+        const data = await (await requestBurn(tab.id)).json();
+        const cookies = data.cookiesBurnt || 0;
+        showToast(cookies ? `${cookies} cookie${cookies === 1 ? '' : 's'} cleared` : 'This tab had no cookies');
+        browserReload();
+      } catch (e) {
+        showToast('Not cleared: the Aegis server did not answer.', 'danger');
       }
     });
-
     updateShieldsUI();
+    updatePageActions('');
   }
 
-  function toggleShieldsPopover() {
-    if (!browserShieldsPopover) return;
-    const isShowing = browserShieldsPopover.style.display !== 'none';
-    browserShieldsPopover.style.display = isShowing ? 'none' : 'block';
-
-    if (!isShowing) {
-      const activeTab = getActiveBrowserTab();
-      if (shieldsTargetSite) {
-        try {
-          const u = new URL(activeTab?.url || 'https://aegis-browser.internal');
-          shieldsTargetSite.textContent = `Site: ${u.hostname}`;
-        } catch (e) {
-          shieldsTargetSite.textContent = 'Site: aegis-browser.internal';
-        }
-      }
-      updateShieldsUI();
-    }
+  function closeShieldsPopover() {
+    browserShieldsPopover.style.display = 'none';
+    browserShieldPill.setAttribute('aria-expanded', 'false');
   }
 
   function updateShieldsUI() {
-    if (browserBlockedCount) {
-      browserBlockedCount.textContent = browserState.shields.trackersBlocked.toLocaleString();
-    }
-    if (shieldsStatTrackers) {
-      shieldsStatTrackers.textContent = browserState.shields.trackersBlocked.toLocaleString();
-    }
-    if (shieldsStatFingerprints) {
-      shieldsStatFingerprints.textContent = browserState.shields.fingerprintsCloaked.toLocaleString();
-    }
-    if (shieldsStatBandwidth) {
-      shieldsStatBandwidth.textContent = `${browserState.shields.bandwidthSavedKB.toLocaleString()} KB`;
-    }
+    const tab = getActiveBrowserTab();
+    const isPage = isWebPage(tab?.url);
+    const isDesktop = Boolean(window.aegisDesktop?.isDesktop);
+    const removed = tab?.blockedTrackers || 0;
+    browserBlockedCount.textContent = removed;
+    browserBlockedCount.style.display = isPage && !isDesktop ? '' : 'none';
+
+    shieldsTargetSite.textContent = isPage ? new URL(tab.url).hostname : 'No page open';
+    const facts = isDesktop
+      ? [['Your IP address', 'Visible to the site'], ['Trackers', 'Not filtered']]
+      : [['Trackers removed', isPage ? removed : 'None yet'], ['Your IP address', 'The site sees the server\u2019s'], ['Cookies', 'Kept for this tab only']];
+    document.getElementById('shieldsFacts').innerHTML = facts.map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join('');
+    document.getElementById('shieldsNote').textContent = isDesktop
+      ? 'The desktop app opens pages directly so that every site works. Use Reader view for a cleaned copy.'
+      : 'If you run Aegis at home, the server\u2019s address is your own. Run it elsewhere, or use Tor, to hide it.';
+    btnClearSiteData.style.display = isPage && !isDesktop ? '' : 'none';
   }
 
   // =========================================================================
-  // FLAGSHIP 6: Sovereign AES-256-GCM Encrypted Password Vault
+  // Saved passwords, encrypted with AES-256-GCM
   // =========================================================================
   let vaultKeyringMemory = null;
   let vaultActiveMasterPass = null;
@@ -6625,40 +5745,6 @@ ${itemsHtml}
   }
 
   function initPasswordVault() {
-    const tabVaultPasswords = document.getElementById('tabVaultPasswords');
-    const paneVaultPasswords = document.getElementById('paneVaultPasswords');
-    const tabVaultNotes = document.getElementById('tabVaultNotes');
-    const tabVaultBookmarks = document.getElementById('tabVaultBookmarks');
-    const paneVaultNotes = document.getElementById('paneVaultNotes');
-    const paneVaultBookmarks = document.getElementById('paneVaultBookmarks');
-
-    if (tabVaultPasswords && paneVaultPasswords) {
-      tabVaultPasswords.addEventListener('click', () => {
-        document.querySelectorAll('.vault-seg-tab').forEach(t => t.classList.remove('active'));
-        document.querySelectorAll('.vault-pane').forEach(p => p.style.display = 'none');
-        tabVaultPasswords.classList.add('active');
-        paneVaultPasswords.style.display = 'block';
-      });
-    }
-
-    if (tabVaultNotes && paneVaultNotes) {
-      tabVaultNotes.addEventListener('click', () => {
-        document.querySelectorAll('.vault-seg-tab').forEach(t => t.classList.remove('active'));
-        document.querySelectorAll('.vault-pane').forEach(p => p.style.display = 'none');
-        tabVaultNotes.classList.add('active');
-        paneVaultNotes.style.display = 'block';
-      });
-    }
-
-    if (tabVaultBookmarks && paneVaultBookmarks) {
-      tabVaultBookmarks.addEventListener('click', () => {
-        document.querySelectorAll('.vault-seg-tab').forEach(t => t.classList.remove('active'));
-        document.querySelectorAll('.vault-pane').forEach(p => p.style.display = 'none');
-        tabVaultBookmarks.classList.add('active');
-        paneVaultBookmarks.style.display = 'block';
-      });
-    }
-
     const vaultMasterUnlockForm = document.getElementById('vaultMasterUnlockForm');
     const vaultMasterPassInput = document.getElementById('vaultMasterPassInput');
     const vaultPasswordLockedState = document.getElementById('vaultPasswordLockedState');
@@ -6677,15 +5763,14 @@ ${itemsHtml}
           vaultActiveMasterPass = pass;
           const encPayload = await encryptVaultPayload([], pass);
           localStorage.setItem('aegis_keyring_enc', JSON.stringify(encPayload));
-          showToast('New password keyring created.');
+          showToast('Your password list is ready. Keep the passphrase safe.');
         } else {
           try {
             const payload = JSON.parse(storedRaw);
             vaultKeyringMemory = await decryptVaultPayload(payload, pass);
             vaultActiveMasterPass = pass;
-            showToast('Keyring Decrypted! Keys stay in memory for this session.');
           } catch (err) {
-            showToast('Incorrect Master Passphrase! Access Denied.', 'danger');
+            showToast('That passphrase is not right.', 'danger');
             return;
           }
         }
@@ -6698,13 +5783,7 @@ ${itemsHtml}
     }
 
     if (btnLockKeyring) {
-      btnLockKeyring.addEventListener('click', () => {
-        vaultKeyringMemory = null;
-        vaultActiveMasterPass = null;
-        if (vaultPasswordUnlockedState) vaultPasswordUnlockedState.style.display = 'none';
-        if (vaultPasswordLockedState) vaultPasswordLockedState.style.display = 'block';
-        showToast('Keyring Locked! Decrypted memory wiped.');
-      });
+      btnLockKeyring.addEventListener('click', lockKeyring);
     }
 
     const btnGeneratePassword = document.getElementById('btnGeneratePassword');
@@ -6713,13 +5792,12 @@ ${itemsHtml}
       btnGeneratePassword.addEventListener('click', () => {
         const charset = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$%^&*()_+-=';
         let pass = '';
-        const randVals = window.crypto.getRandomValues(new Uint8Array(20));
+        const randVals = window.crypto.getRandomValues(new Uint32Array(20));
         for (let i = 0; i < 20; i++) {
           pass += charset[randVals[i] % charset.length];
         }
         credPassword.value = pass;
         credPassword.type = 'text';
-        showToast('High-entropy 20-char password generated!');
       });
     }
 
@@ -6739,7 +5817,7 @@ ${itemsHtml}
       vaultCredentialForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (!vaultKeyringMemory || !vaultActiveMasterPass) {
-          showToast('Keyring is locked', 'warning');
+          showToast('Unlock your passwords first.', 'warning');
           return;
         }
 
@@ -6765,7 +5843,7 @@ ${itemsHtml}
         if (details) details.open = false;
 
         renderVaultCredentials();
-        showToast(`Saved credentials for ${newCred.domain}!`);
+        showToast(`Login for ${newCred.domain} saved`);
       });
     }
 
@@ -6777,87 +5855,55 @@ ${itemsHtml}
     }
   }
 
+  function lockKeyring() {
+    vaultKeyringMemory = null;
+    vaultActiveMasterPass = null;
+    document.getElementById('vaultCredentialsList').innerHTML = '';
+    document.getElementById('vaultCredentialForm').reset();
+    document.getElementById('vaultPasswordUnlockedState').style.display = 'none';
+    document.getElementById('vaultPasswordLockedState').style.display = 'block';
+    document.getElementById('vaultPasswordCountBadge').hidden = true;
+  }
+
   function renderVaultCredentials(filter = '') {
     const list = document.getElementById('vaultCredentialsList');
-    if (!list || !vaultKeyringMemory) return;
+    if (!vaultKeyringMemory) return;
 
-    const filtered = vaultKeyringMemory.filter(c => {
-      if (!filter) return true;
-      const f = filter.toLowerCase();
-      return (c.domain && c.domain.includes(f)) || (c.username && c.username.toLowerCase().includes(f));
-    });
+    const badge = document.getElementById('vaultPasswordCountBadge');
+    badge.hidden = false;
+    badge.textContent = vaultKeyringMemory.length;
 
-    if (filtered.length === 0) {
-      list.innerHTML = `
-        <div style="text-align: center; color: var(--text-muted); padding: 24px 0; font-size: 0.82rem;">
-          ${filter ? 'No credentials match your filter.' : 'No credentials stored yet. Click above to save one!'}
+    const q = filter.toLowerCase();
+    const shown = vaultKeyringMemory.filter(c => `${c.domain} ${c.username}`.toLowerCase().includes(q));
+    list.innerHTML = shown.map(c => `
+      <article class="item" data-id="${escapeHtml(c.id)}">
+        <h4>${escapeHtml(c.domain)}</h4>
+        <p>${escapeHtml(c.username)}</p>
+        ${c.notes ? `<p class="hint">${escapeHtml(c.notes)}</p>` : ''}
+        <div class="row-actions">
+          <button type="button" class="link-btn" data-do="password">Copy password</button>
+          <button type="button" class="link-btn" data-do="username">Copy username</button>
         </div>
-      `;
-      return;
-    }
+        <button type="button" class="btn-icon" data-do="delete" title="Delete" aria-label="Delete login for ${escapeHtml(c.domain)}">${icon('trash')}</button>
+      </article>
+    `).join('') || `<p class="empty-line">${filter ? 'No login matches.' : 'No logins yet. Add the first one above.'}</p>`;
 
-    list.innerHTML = filtered.map(c => `
-      <div class="vault-cred-card" data-id="${escapeHtml(c.id)}">
-        <div class="cred-card-top">
-          <span class="cred-domain-badge">🌐 ${escapeHtml(c.domain)}</span>
-          <span class="cred-username-display">${escapeHtml(c.username)}</span>
-        </div>
-        ${c.notes ? `<div style="font-size: 0.74rem; color: var(--text-muted); font-style: italic;">${escapeHtml(c.notes)}</div>` : ''}
-        <div class="cred-card-actions">
-          <button type="button" class="btn-cred-action btn-copy-cred-pass" data-id="${escapeHtml(c.id)}">Copy Password</button>
-          <button type="button" class="btn-cred-action btn-copy-cred-user" data-id="${escapeHtml(c.id)}">Copy User</button>
-          <button type="button" class="btn-cred-action btn-cred-autofill" data-id="${escapeHtml(c.id)}">Auto-Fill</button>
-          <button type="button" class="btn-cred-action" style="color: #ef4444; margin-left: auto;" data-id="${escapeHtml(c.id)}" data-delete="true">&times;</button>
-        </div>
-      </div>
-    `).join('');
-
-    list.querySelectorAll('.btn-copy-cred-pass').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const item = vaultKeyringMemory.find(c => c.id === btn.dataset.id);
-        if (item) {
-          navigator.clipboard.writeText(item.password);
-          showToast(`Password copied for ${item.domain}!`);
-        }
-      });
-    });
-
-    list.querySelectorAll('.btn-copy-cred-user').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const item = vaultKeyringMemory.find(c => c.id === btn.dataset.id);
-        if (item) {
-          navigator.clipboard.writeText(item.username);
-          showToast(`Username copied for ${item.domain}!`);
-        }
-      });
-    });
-
-    list.querySelectorAll('.btn-cred-autofill').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const item = vaultKeyringMemory.find(c => c.id === btn.dataset.id);
-        if (item) {
-          navigator.clipboard.writeText(item.password);
-          showToast(`Auto-fill: Password copied to clipboard for ${item.domain}!`);
-        }
-      });
-    });
-
-    list.querySelectorAll('[data-delete="true"]').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        const idx = vaultKeyringMemory.findIndex(c => c.id === btn.dataset.id);
-        if (idx !== -1) {
-          const removed = vaultKeyringMemory.splice(idx, 1)[0];
-          const encPayload = await encryptVaultPayload(vaultKeyringMemory, vaultActiveMasterPass);
-          localStorage.setItem('aegis_keyring_enc', JSON.stringify(encPayload));
-          renderVaultCredentials();
-          showToast(`Deleted credential for ${removed.domain}.`);
-        }
-      });
-    });
+    list.onclick = async (e) => {
+      const action = e.target.closest('[data-do]')?.dataset.do;
+      const login = vaultKeyringMemory?.find(c => c.id === e.target.closest('.item')?.dataset.id);
+      if (!action || !login) return;
+      if (action === 'password') copyText(login.password, 'Password copied. Clear your clipboard when you are done.');
+      if (action === 'username') copyText(login.username, 'Username copied');
+      if (action === 'delete' && confirm(`Delete the login for ${login.domain}?`)) {
+        vaultKeyringMemory = vaultKeyringMemory.filter(c => c.id !== login.id);
+        localStorage.setItem('aegis_keyring_enc', JSON.stringify(await encryptVaultPayload(vaultKeyringMemory, vaultActiveMasterPass)));
+        renderVaultCredentials(filter);
+      }
+    };
   }
 
   // =========================================================================
-  // FLAGSHIP 7: Floating Picture-in-Picture (PiP) Video Mini Player
+  // Floating video
   // =========================================================================
   function initBrowserMediaPiP() {
     if (btnBrowserPiP) {
@@ -6871,7 +5917,8 @@ ${itemsHtml}
         pipFloatingPlayer.style.display = 'none';
         if (pipActiveVideo) {
           pipActiveVideo.pause();
-          pipActiveVideo.src = '';
+          pipActiveVideo.removeAttribute('src');
+          pipActiveVideo.load();
         }
       });
     }
@@ -6914,71 +5961,75 @@ ${itemsHtml}
     }
   }
 
-  function togglePictureInPicture() {
-    if (!pipFloatingPlayer) return;
-
-    const video = document.querySelector('video');
-    if (video && document.pictureInPictureEnabled && !document.pictureInPictureElement) {
-      video.requestPictureInPicture().catch(() => {});
+  // Pages come through this server, so the video element inside the frame is reachable. The
+  // browser's own floating window is used where it exists; the Aegis one is the fallback.
+  async function togglePictureInPicture() {
+    if (document.pictureInPictureElement) {
+      document.exitPictureInPicture();
+      return;
     }
+    let video = null;
+    let frameDocument = null;
+    try {
+      frameDocument = browserIframe.contentDocument;
+      const videos = [...frameDocument.querySelectorAll('video')];
+      video = videos.find(v => !v.paused) || videos[0];
+    } catch (e) {}
 
-    const isVisible = pipFloatingPlayer.style.display !== 'none';
-    pipFloatingPlayer.style.display = isVisible ? 'none' : 'flex';
-
-    if (!isVisible) {
-      const activeTab = getActiveBrowserTab();
-      const titleEl = document.getElementById('pipTitleText');
-      if (titleEl) {
-        titleEl.textContent = activeTab?.title ? `PiP: ${activeTab.title.slice(0, 24)}...` : 'Picture-in-Picture';
+    if (!video) {
+      showToast('There is no video on this page that Aegis can float.', 'danger');
+      return;
+    }
+    try {
+      if (frameDocument.pictureInPictureEnabled) {
+        await video.requestPictureInPicture();
+        return;
       }
-      showToast('Picture-in-Picture Mini Player popped out!');
+    } catch (e) {}
+
+    if (!/^https?:/.test(video.currentSrc)) {
+      showToast('This site does not let its video be moved.', 'danger');
+      return;
     }
+    pipActiveVideo.src = video.currentSrc;
+    pipActiveVideo.currentTime = video.currentTime;
+    video.pause();
+    document.getElementById('pipEmptyPlaceholder').style.display = 'none';
+    document.getElementById('pipTitleText').textContent = getActiveBrowserTab()?.title || 'Floating video';
+    pipFloatingPlayer.style.display = 'flex';
+    pipActiveVideo.play().catch(() => {});
   }
 
   // =========================================================================
-  // FLAGSHIP 8: Webpage Screenshot & High-Res PDF Export
+  // Screenshot and PDF
   // =========================================================================
   function initPageCaptures() {
-    if (btnBrowserScreenshot) {
-      btnBrowserScreenshot.addEventListener('click', async () => {
-        if (window.aegisDesktop?.captureScreenshot) {
-          showToast('Capturing full webpage screenshot...');
-          try {
-            const res = await window.aegisDesktop.captureScreenshot();
-            if (res && res.success) {
-              showToast(`Screenshot saved to Downloads: ${res.fileName}`);
-            } else {
-              showToast(res?.error || 'Screenshot capture failed', 'danger');
-            }
-          } catch (e) {
-            showToast('Screenshot capture error: ' + e.message, 'danger');
-          }
-        } else {
-          showToast('Capturing viewport image...');
-          window.print();
-        }
-      });
-    }
+    const saveWithDesktop = async (run, what) => {
+      try {
+        const res = await run();
+        if (!res?.success) throw new Error(res?.error || 'no file was written');
+        showToast(`${res.fileName} is in your Downloads folder`);
+      } catch (e) {
+        showToast(`The ${what} was not saved: ${e.message}`, 'danger');
+      }
+    };
 
-    if (btnBrowserPdfExport) {
-      btnBrowserPdfExport.addEventListener('click', async () => {
-        if (window.aegisDesktop?.exportPDF) {
-          showToast('Exporting high-resolution clean PDF...');
-          try {
-            const res = await window.aegisDesktop.exportPDF();
-            if (res && res.success) {
-              showToast(`PDF exported to Downloads: ${res.fileName}`);
-            } else {
-              showToast(res?.error || 'PDF export failed', 'danger');
-            }
-          } catch (e) {
-            showToast('PDF export error: ' + e.message, 'danger');
-          }
-        } else {
-          window.print();
-        }
-      });
-    }
+    btnBrowserScreenshot.addEventListener('click', () => {
+      if (window.aegisDesktop?.captureScreenshot) saveWithDesktop(window.aegisDesktop.captureScreenshot, 'screenshot');
+    });
+
+    btnBrowserPdfExport.addEventListener('click', () => {
+      if (window.aegisDesktop?.exportPDF) {
+        saveWithDesktop(window.aegisDesktop.exportPDF, 'PDF');
+        return;
+      }
+      // Print the page itself, not Aegis around it.
+      try {
+        browserIframe.contentWindow.print();
+      } catch (e) {
+        showToast('This page cannot be printed from here. Open it in a normal tab first.', 'danger');
+      }
+    });
   }
 
   // =========================================================================
@@ -7037,12 +6088,8 @@ ${itemsHtml}
       viewport.style.setProperty('--split-ratio', `${browserState.splitRatio || 50}%`);
     }
 
-    if (btnToggleSplitView) {
-      btnToggleSplitView.classList.toggle('active-split', browserState.isSplitView);
-    }
-    if (btnBrowserSplitScreen) {
-      btnBrowserSplitScreen.classList.toggle('active', browserState.isSplitView);
-    }
+    btnToggleSplitView.classList.toggle('active', browserState.isSplitView);
+    btnToggleSplitView.setAttribute('aria-pressed', String(browserState.isSplitView));
 
     if (browserSplitResizer) {
       browserSplitResizer.style.display = browserState.isSplitView ? 'flex' : 'none';
@@ -7052,7 +6099,6 @@ ${itemsHtml}
     }
 
     if (browserState.isSplitView) {
-      showToast('Split View Active: Dual browsing side-by-side');
       if (!browserState.secondaryUrl && browserSecondaryUrlInput) {
         setTimeout(() => browserSecondaryUrlInput.focus(), 100);
       }
@@ -7099,7 +6145,7 @@ ${itemsHtml}
     const secondaryUrl = browserState.secondaryUrl;
 
     if (!primaryUrl && !secondaryUrl) {
-      showToast('No active tabs or URLs to swap', 'warning');
+      showToast('Open a page on one side first.', 'warning');
       return;
     }
 
@@ -7109,7 +6155,7 @@ ${itemsHtml}
     } else {
       browserState.secondaryUrl = '';
       if (browserSecondaryUrlInput) browserSecondaryUrlInput.value = '';
-      if (secondaryStartPlaceholder) secondaryStartPlaceholder.style.display = 'flex';
+      if (secondaryStartPlaceholder) secondaryStartPlaceholder.style.display = 'grid';
       if (browserSecondaryIframe) {
         browserSecondaryIframe.style.display = 'none';
         browserSecondaryIframe.src = 'about:blank';
@@ -7124,8 +6170,6 @@ ${itemsHtml}
         createBrowserTab(secondaryUrl);
       }
     }
-
-    showToast('Swapped left and right browser panes');
   }
 
   function initSplitDividerDrag() {
@@ -7142,6 +6186,15 @@ ${itemsHtml}
       if (browserIframe) browserIframe.style.pointerEvents = 'none';
       if (browserSecondaryIframe) browserSecondaryIframe.style.pointerEvents = 'none';
       if (browserWebviewsContainer) browserWebviewsContainer.style.pointerEvents = 'none';
+    });
+
+    // The divider is a real separator, so arrow keys move it too.
+    browserSplitResizer.addEventListener('keydown', (e) => {
+      const step = { ArrowLeft: -5, ArrowRight: 5 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      browserState.splitRatio = Math.max(20, Math.min(80, browserState.splitRatio + step));
+      document.getElementById('browserViewport').style.setProperty('--split-ratio', `${browserState.splitRatio}%`);
     });
 
     window.addEventListener('mousemove', (e) => {
@@ -7195,7 +6248,7 @@ ${itemsHtml}
       if (btnSummarizePage) btnSummarizePage.classList.add('active');
     }
     if (title && summaryDrawerTitle) {
-      summaryDrawerTitle.textContent = `Summary: ${title.length > 28 ? title.substring(0, 28) + '...' : title}`;
+      summaryDrawerTitle.textContent = title;
     }
   }
 
@@ -7212,7 +6265,7 @@ ${itemsHtml}
     const title = activeTab?.title || (url ? formatDisplayUrl(url) : 'Active Page');
 
     if (!url || url === 'about:blank') {
-      showToast('Navigate to any website or search result to generate an AI summary', 'warning');
+      showToast('Open a page first, then summarize it.', 'warning');
       return;
     }
 
@@ -7228,14 +6281,15 @@ ${itemsHtml}
         body: JSON.stringify({
           url,
           title,
-          provider: state.aiProvider || 'gemini',
-          apiKey: state.aiApiKey || ''
+          provider: state.aiConfig.provider,
+          apiKey: state.aiConfig.apiKey,
+          model: state.aiConfig.model
         })
       });
 
       const data = await res.json();
       if (!data.success) {
-        throw new Error(data.error || 'Failed to synthesize summary');
+        throw new Error(data.error || 'The server returned no summary.');
       }
 
       browserState.summaryData = { ...data, title, url };
@@ -7250,22 +6304,21 @@ ${itemsHtml}
       }
 
       if (summaryMarkdownBody) {
-        const rawSummary = data.summary || 'No summary text returned.';
-        summaryMarkdownBody.innerHTML = formatSummaryMarkdown(rawSummary);
+        summaryMarkdownBody.innerHTML = renderSimpleMarkdown(data.summary || '');
       }
 
       if (summaryReadingTime) {
-        summaryReadingTime.textContent = `⏱️ ~${data.readingTimeMinutes || 2} min read`;
+        summaryReadingTime.textContent = `${data.readingTimeMinutes || 1} min`;
       }
       if (summaryWordCount) {
-        summaryWordCount.textContent = `📄 ${data.wordCount || 0} words analyzed`;
+        summaryWordCount.textContent = `${(data.wordCount || 0).toLocaleString()} words`;
       }
       if (summaryEngineBadge) {
         const providerName = data.provider === 'ollama'
-          ? 'Local Ollama'
+          ? 'Ollama on this machine'
           : data.provider === 'gemini'
-            ? 'Gemini 2.0 Flash'
-            : 'Offline NLP Engine';
+            ? 'Google Gemini'
+            : 'Built-in summarizer';
         summaryEngineBadge.textContent = providerName;
       }
 
@@ -7274,72 +6327,38 @@ ${itemsHtml}
 
     } catch (err) {
       if (summaryLoadingState) summaryLoadingState.style.display = 'none';
-      if (summaryContentState) summaryContentState.style.display = 'flex';
-      if (summaryTakeawaysList) {
-        summaryTakeawaysList.innerHTML = `<li>Could not synthesize page: ${escapeHtml(err.message)}</li>`;
-      }
-      if (summaryMarkdownBody) {
-        summaryMarkdownBody.innerHTML = `<p style="color: #f87171;">⚠️ Error synthesizing page. Make sure the page is reachable or try again.</p>`;
-      }
+      closePageSummaryDrawer();
+      showToast(`This page could not be summarized. ${err.message}`, 'danger');
     }
   }
 
-  function formatSummaryMarkdown(text) {
-    if (!text) return '';
-    return text
-      .split('\n\n')
-      .map(p => {
-        let clean = escapeHtml(p.trim());
-        clean = clean.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-        if (clean.startsWith('- ') || clean.startsWith('* ')) {
-          clean = clean.replace(/^[*-]\s+/gm, '• ');
-        }
-        return `<p>${clean}</p>`;
-      })
-      .join('');
+
+
+  function summaryAsMarkdown() {
+    const data = browserState.summaryData;
+    const points = (data.takeaways || []).map(point => `- ${point}`).join('\n');
+    return `### [${data.title}](${data.url})\n${points}\n\n${data.summary || ''}`;
   }
 
   function copySummaryToClipboard() {
-    const data = browserState.summaryData;
-    if (!data) {
-      showToast('No active summary to copy', 'warning');
-      return;
-    }
-    const text = `Title: ${data.title || 'Webpage Summary'}\nSource: ${data.url || ''}\n\nKey Takeaways:\n${(data.takeaways || []).map(t => '• ' + t).join('\n')}\n\nExecutive Brief:\n${data.summary || ''}`;
-    navigator.clipboard.writeText(text)
-      .then(() => showToast('Summary copied to clipboard!'))
-      .catch(() => showToast('Failed to copy to clipboard', 'danger'));
+    if (browserState.summaryData) copyText(summaryAsMarkdown(), 'Summary copied');
   }
 
   function clipSummaryToNotes() {
-    const data = browserState.summaryData;
-    if (!data) {
-      showToast('No active summary to clip', 'warning');
-      return;
-    }
-    const formatted = `### ${data.title || 'Page Summary'}\nSource: [${data.url}](${data.url})\n\n**Takeaways:**\n${(data.takeaways || []).map(t => '- ' + t).join('\n')}\n\n**Executive Brief:**\n${data.summary || ''}\n`;
-    
-    if (scratchpadTextarea) {
-      scratchpadTextarea.value += (scratchpadTextarea.value ? '\n\n---\n\n' : '') + formatted;
-      if (typeof saveScratchpad === 'function') saveScratchpad();
-      showToast('Summary clipped to Research Scratchpad');
-    } else {
-      navigator.clipboard.writeText(formatted);
-      showToast('Summary copied to clipboard (Scratchpad unopened)');
-    }
+    if (browserState.summaryData) appendToNotes(summaryAsMarkdown());
   }
 
   // =========================================================================
-  // Flagship Feature 1: Time Machine & Wayback Web Archives
+  // Older versions of a page, from web archives
   // =========================================================================
 
   function initTimeMachine() {
     if (btnBrowserTimeMachine) {
       btnBrowserTimeMachine.addEventListener('click', () => {
         const activeTab = getActiveBrowserTab();
-        const urlToLookup = activeTab?.url || browserUrlInput?.value || state.currentQuery;
-        if (!urlToLookup || urlToLookup === 'about:blank') {
-          showToast('Navigate to any website or search result to view historical snapshots', 'warning');
+        const urlToLookup = activeTab?.url;
+        if (!/^https?:/i.test(urlToLookup || '')) {
+          showToast('Open a page in the private browser first.', 'warning');
           return;
         }
         openTimeMachineForUrl(urlToLookup);
@@ -7364,8 +6383,7 @@ ${itemsHtml}
       btnOpenWaybackInBrowser.addEventListener('click', () => {
         if (activeTimeMachineSnapshotUrl) {
           if (timeMachineModalBackdrop) timeMachineModalBackdrop.style.display = 'none';
-          openInPrivateBrowser(activeTimeMachineSnapshotUrl, `Archive: ${timeMachineTargetUrl?.textContent || 'Snapshot'}`);
-          showToast('Historical snapshot loaded in Aegis Private Browser');
+          openInPrivateBrowser(activeTimeMachineSnapshotUrl, `Archived: ${displayAddress({ url: timeMachineTargetUrl.textContent })}`);
         }
       });
     }
@@ -7383,6 +6401,12 @@ ${itemsHtml}
     });
   }
 
+  function showArchiveResult(label, date, description) {
+    timeMachineBadge.textContent = label;
+    timeMachineDate.textContent = date;
+    timeMachineDesc.textContent = description;
+  }
+
   async function openTimeMachineForUrl(targetUrl) {
     if (!targetUrl) return;
     const clean = targetUrl.trim();
@@ -7394,7 +6418,6 @@ ${itemsHtml}
     // Set fallback links immediately
     if (linkArchiveToday) linkArchiveToday.href = `https://archive.today/newest/${clean}`;
     if (linkWaybackCalendar) linkWaybackCalendar.href = `https://web.archive.org/web/*/${clean}`;
-    if (linkGoogleCache) linkGoogleCache.href = `https://webcache.googleusercontent.com/search?q=cache:${clean}`;
 
     try {
       const res = await fetch(`/api/wayback?url=${encodeURIComponent(clean)}`);
@@ -7405,39 +6428,24 @@ ${itemsHtml}
 
       if (data.available && data.snapshotUrl) {
         activeTimeMachineSnapshotUrl = data.snapshotUrl;
-        if (timeMachineBadge) {
-          timeMachineBadge.textContent = 'Archived Snapshot Available';
-          timeMachineBadge.className = 'tm-badge';
-        }
-        if (timeMachineDate) timeMachineDate.textContent = data.formattedDate || 'Recent capture';
-        if (timeMachineDesc) timeMachineDesc.textContent = 'Verified historical record preserved in the Internet Archive. Bypasses paywalls and dead links.';
+        showArchiveResult('Most recent copy', data.formattedDate || 'Date not given', 'Saved by the Internet Archive. Parts of the page may be missing.');
         if (btnOpenWaybackDirect) btnOpenWaybackDirect.href = data.snapshotUrl;
       } else {
         activeTimeMachineSnapshotUrl = data.waybackLatestUrl || `https://web.archive.org/web/${clean}`;
-        if (timeMachineBadge) {
-          timeMachineBadge.textContent = 'Direct Archive Route';
-          timeMachineBadge.className = 'tm-badge fallback';
-        }
-        if (timeMachineDate) timeMachineDate.textContent = 'Wayback Search Ready';
-        if (timeMachineDesc) timeMachineDesc.textContent = 'No instantaneous snapshot cached, but full historical calendar is available on Archive.org and Archive.today.';
+        showArchiveResult('', 'No copy listed', 'The Internet Archive did not list a copy of this exact address. It may still have one, and other archives are linked below.');
         if (btnOpenWaybackDirect) btnOpenWaybackDirect.href = activeTimeMachineSnapshotUrl;
       }
     } catch (err) {
       if (timeMachineLoading) timeMachineLoading.style.display = 'none';
       if (timeMachineResult) timeMachineResult.style.display = 'block';
       activeTimeMachineSnapshotUrl = `https://web.archive.org/web/${clean}`;
-      if (timeMachineBadge) {
-        timeMachineBadge.textContent = 'Direct Archive Fallback';
-        timeMachineBadge.className = 'tm-badge fallback';
-      }
-      if (timeMachineDate) timeMachineDate.textContent = 'Network Offline Fallback';
-      if (timeMachineDesc) timeMachineDesc.textContent = 'Could not query Wayback API; direct archive mirrors generated.';
+      showArchiveResult('', 'The archive did not answer', 'You can still try opening the address there directly.');
       if (btnOpenWaybackDirect) btnOpenWaybackDirect.href = activeTimeMachineSnapshotUrl;
     }
   }
 
   // =========================================================================
-  // Flagship Feature 2: Web Highlighter & Page Annotator
+  // Highlighting text in results, summaries and the reader
   // =========================================================================
 
   function loadSavedAnnotations() {
@@ -7479,7 +6487,7 @@ ${itemsHtml}
     if (btnHlAddNote) {
       btnHlAddNote.addEventListener('click', () => {
         if (!currentSelectedText) return;
-        const note = prompt('Add a marginal note to this highlight:', '');
+        const note = prompt('Your note on this passage:', '');
         if (note !== null) {
           applyHighlightToSelection('yellow', note.trim());
         }
@@ -7490,20 +6498,8 @@ ${itemsHtml}
     if (btnHlClipScratchpad) {
       btnHlClipScratchpad.addEventListener('click', () => {
         if (!currentSelectedText) return;
-        const activeTab = getActiveBrowserTab();
-        const activeUrl = activeTab?.url || window.location.href;
-        const title = activeTab?.title || document.title;
-        const quote = `\n\n> "${currentSelectedText}"\n> — Reference: [${title}](${activeUrl})\n`;
-        
-        if (scratchpadTextarea) {
-          scratchpadTextarea.value += quote;
-          updateScratchpad();
-          showToast('Quote clipped to Research Scratchpad!');
-          toggleScratchpad(true);
-        } else {
-          navigator.clipboard.writeText(quote);
-          showToast('Quote copied to clipboard');
-        }
+        const { url, title } = sourceOfSelection(currentSelectionRange);
+        appendToNotes(`> ${currentSelectedText.replace(/\n+/g, '\n> ')}\n\nFrom ${url ? `[${title}](${url})` : title}`);
         hideHighlighterToolbar();
       });
     }
@@ -7512,29 +6508,33 @@ ${itemsHtml}
     if (btnScratchpadSyncHighlights) {
       btnScratchpadSyncHighlights.addEventListener('click', () => {
         const list = loadSavedAnnotations();
-        if (!list || list.length === 0) {
-          showToast('No saved highlights yet. Select text in Reader or Web and pick a color!', 'warning');
+        if (list.length === 0) {
+          showToast('No highlights yet. Select text in a result or the reader, then pick a colour.', 'warning');
           return;
         }
-
-        const colorIcons = { yellow: '🟡', emerald: '🟢', cyan: '🔵', magenta: '🟣' };
-        let formatted = `\n\n## 📚 Web Highlights & Research Notes (${list.length})\n\n`;
-        list.slice().reverse().forEach((item, idx) => {
-          const icon = colorIcons[item.color] || '📌';
-          formatted += `${idx + 1}. ${icon} **"${item.text}"**\n`;
-          if (item.note) formatted += `   - *Note:* ${item.note}\n`;
-          if (item.url) formatted += `   - *Source:* [${item.title || item.url}](${item.url})\n`;
-          formatted += `\n`;
-        });
-
-        if (scratchpadTextarea) {
-          scratchpadTextarea.value += formatted;
-          updateScratchpad();
-          showToast(`Synced ${list.length} highlights to Scratchpad!`);
-          toggleScratchpad(true);
-        }
+        const lines = list.slice().reverse().map(item => [
+          `> ${item.text.replace(/\n+/g, '\n> ')}`,
+          item.note,
+          item.url ? `From [${item.title || item.url}](${item.url})` : ''
+        ].filter(Boolean).join('\n\n'));
+        appendToNotes(`## Highlights\n\n${lines.join('\n\n')}`, `${list.length} highlight${list.length === 1 ? '' : 's'} added to notes`);
+        toggleScratchpad(true);
       });
     }
+  }
+
+  const HIGHLIGHTABLE = '#readerModalBody, .result-card, #aiCardText, #deepDossierBody, .summary-content';
+  const elementOf = (node) => (node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement);
+
+  // A highlight belongs to the page it was read from, which is not always the open browser tab.
+  function sourceOfSelection(range) {
+    const element = elementOf(range.commonAncestorContainer);
+    const pageUrl = (href) => (/^https?:/i.test(href || '') ? href : '');
+    if (element?.closest('#readerModalBody')) return { url: pageUrl(readerDirectLink.getAttribute('href')), title: readerModalTitle.textContent };
+    if (element?.closest('.summary-content')) return { url: browserState.summaryData?.url || '', title: browserState.summaryData?.title || 'Page summary' };
+    const item = state.results[element?.closest('.result-card')?.dataset.index];
+    if (item) return { url: pageUrl(item.url), title: item.title };
+    return { url: '', title: `Aegis answer for ${state.currentQuery}` };
   }
 
   function handleTextSelection(e) {
@@ -7548,7 +6548,7 @@ ${itemsHtml}
     }
 
     const text = sel.toString().trim();
-    if (text.length < 3) {
+    if (text.length < 3 || !elementOf(sel.getRangeAt(0).commonAncestorContainer)?.closest(HIGHLIGHTABLE)) {
       hideHighlighterToolbar();
       return;
     }
@@ -7559,17 +6559,18 @@ ${itemsHtml}
     // Calculate position
     const rect = currentSelectionRange.getBoundingClientRect();
     if (rect.width > 0 && rect.height > 0) {
-      const top = rect.top + window.scrollY;
-      const left = rect.left + window.scrollX + (rect.width / 2);
-      showHighlighterToolbar(top, left);
+      showHighlighterToolbar(rect);
     }
   }
 
-  function showHighlighterToolbar(top, left) {
-    if (!aegisHighlighterToolbar) return;
-    aegisHighlighterToolbar.style.top = `${Math.max(10, top)}px`;
-    aegisHighlighterToolbar.style.left = `${Math.max(120, Math.min(window.innerWidth - 120, left))}px`;
-    aegisHighlighterToolbar.style.display = 'flex';
+  function showHighlighterToolbar(rect) {
+    const toolbar = aegisHighlighterToolbar;
+    toolbar.style.display = 'flex';
+    const gap = 8;
+    const { width, height } = toolbar.getBoundingClientRect();
+    const above = rect.top - height - gap;
+    toolbar.style.top = `${above > gap ? above : Math.min(rect.bottom + gap, window.innerHeight - height - gap)}px`;
+    toolbar.style.left = `${Math.max(gap, Math.min(window.innerWidth - width - gap, rect.left + rect.width / 2 - width / 2))}px`;
   }
 
   function hideHighlighterToolbar() {
@@ -7580,54 +6581,45 @@ ${itemsHtml}
 
   function applyHighlightToSelection(color = 'yellow', note = '') {
     if (!currentSelectedText || !currentSelectionRange) return;
-
-    const activeTab = getActiveBrowserTab();
-    const activeUrl = activeTab?.url || readerDirectLink?.href || window.location.href;
-    const title = activeTab?.title || readerModalTitle?.textContent || document.title;
-
-    const id = 'hl_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
+    const source = sourceOfSelection(currentSelectionRange);
     const annotation = {
-      id,
+      id: `hl_${Date.now()}`,
       text: currentSelectedText,
       color,
-      note: note || '',
-      url: activeUrl,
-      title: title || 'Web Document',
+      note,
+      url: source.url,
+      title: source.title,
       createdAt: new Date().toISOString()
     };
+    saveAnnotations([...loadSavedAnnotations(), annotation]);
 
-    // Save to storage
-    const all = loadSavedAnnotations();
-    all.push(annotation);
-    saveAnnotations(all);
-
-    // Apply DOM mark if range is still valid
-    try {
+    // Wrap each piece of text separately, so links and paragraphs inside the selection survive.
+    const range = currentSelectionRange;
+    const root = elementOf(range.commonAncestorContainer);
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const pieces = [];
+    while (walker.nextNode()) if (range.intersectsNode(walker.currentNode) && walker.currentNode.data.trim()) pieces.push(walker.currentNode);
+    const { startContainer, startOffset, endContainer, endOffset } = range;
+    pieces.forEach(node => {
+      const end = node === endContainer ? endOffset : node.length;
+      const start = node === startContainer ? startOffset : 0;
+      if (end <= start) return;
+      node.splitText(end);
+      const marked = start > 0 ? node.splitText(start) : node;
       const mark = document.createElement('mark');
-      mark.className = `aegis-highlight aegis-highlight-${color}`;
-      mark.dataset.hlId = id;
-      mark.title = note ? `Note: ${note}` : `Highlighted: ${color}`;
-      mark.textContent = currentSelectedText;
+      mark.className = `aegis-highlight hl-${color}`;
+      if (note) mark.title = note;
+      marked.replaceWith(mark);
+      mark.appendChild(marked);
+    });
 
-      if (note) {
-        const badge = document.createElement('span');
-        badge.className = 'aegis-note-badge';
-        badge.textContent = '📝';
-        mark.appendChild(badge);
-      }
-
-      currentSelectionRange.deleteContents();
-      currentSelectionRange.insertNode(mark);
-    } catch(e) {}
-
-    // Clear selection & hide toolbar
     window.getSelection()?.removeAllRanges();
     hideHighlighterToolbar();
-    showToast(`Highlighted in ${color}${note ? ' with note' : ''}!`);
+    showToast(note ? 'Highlight and note saved' : 'Highlight saved');
   }
 
   // =========================================================================
-  // Flagship Feature 3: Global Desktop Spotlight Quick Search Integration
+  // Global shortcut from the desktop app, and Alt+Space inside the page
   // =========================================================================
   function initSpotlightIntegration() {
     // 1. Electron Global Hotkey IPC Trigger
@@ -7647,30 +6639,13 @@ ${itemsHtml}
   }
 
   function openSpotlightSearch() {
-    // Bring up Universal Command Palette / Spotlight Omnibox
-    if (typeof window.openAegisPalette === 'function') {
-      window.openAegisPalette();
-      const input = document.getElementById('cmdPaletteInput');
-      if (input) {
-        input.placeholder = '⚡ Aegis Spotlight: Type query, math (12*45), or !bang...';
-        input.focus();
-        input.select();
-      }
-      showToast('Aegis Spotlight Ready (Alt+Space)');
-    } else {
-      if (searchInput) {
-        searchHero.scrollIntoView({ behavior: 'smooth' });
-        searchInput.focus();
-        searchInput.select();
-        showToast('Aegis Spotlight: Search focused');
-      }
-    }
+    window.openAegisPalette?.();
   }
 
 
   // Horizontal scrollers (category tabs, filter rows) fade at the edge that still has content,
   // so a clipped tab reads as "scroll for more" rather than a layout bug.
-  const SCROLL_EDGE_SELECTOR = '.categories-bar, .filter-group';
+  const SCROLL_EDGE_SELECTOR = '.tabs, .filters';
   const SCROLL_EDGE_TOLERANCE_PX = 2;
 
   const updateScrollEdges = (el) => {
@@ -7695,7 +6670,7 @@ ${itemsHtml}
   // so one observer handles them all. On open, focus moves inside (unless the panel already
   // focused something itself); Tab cycles within the top-most open panel; on close, focus
   // returns to whatever opened it so keyboard users don't land back at the top of the page.
-  const DIALOG_SELECTOR = '.modal-backdrop, .vault-drawer, .scratchpad-drawer';
+  const DIALOG_SELECTOR = '.dialog';
   const FOCUSABLE_SELECTOR = [
     'a[href]', 'button:not([disabled])', 'input:not([disabled]):not([type="hidden"])',
     'select:not([disabled])', 'textarea:not([disabled])', 'iframe', '[tabindex]:not([tabindex="-1"])'
@@ -7707,6 +6682,26 @@ ${itemsHtml}
   // Panels that focus their own field synchronously steal focus before the observer fires,
   // so remember the last element focused outside any panel as the fallback opener.
   let lastFocusOutsideDialogs = null;
+
+  // Function declarations, because code that runs before this line calls them.
+  function topDialog() {
+    return [...document.querySelectorAll(DIALOG_SELECTOR)].filter(isShown)
+      .sort((a, b) => openDialogStack.indexOf(a) - openDialogStack.indexOf(b)).pop();
+  }
+
+  // Each panel's own close button also does its clean-up (stop a video, stop polling), so use that.
+  function closeDialogsExcept(keep, selector = DIALOG_SELECTOR) {
+    document.querySelectorAll(selector).forEach(dialog => {
+      if (dialog === keep || dialog.style.display === 'none') return;
+      const closer = dialog.querySelector('[data-close], #btnClosePhoneMore');
+      if (closer) closer.click();
+      else dialog.style.display = 'none';
+    });
+  }
+
+  function closeScreens() {
+    closeDialogsExcept(null);
+  }
 
   const isShown = (el) => getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0;
 
@@ -7721,12 +6716,30 @@ ${itemsHtml}
     if (target) target.focus({ preventScroll: true });
   };
 
+  const reflectOpenDialogs = () => {
+    const screenOpen = openDialogStack.some(dialog => dialog.matches('.screen'));
+    document.getElementById('mainContent').inert = screenOpen;
+    document.querySelector('.app-footer').inert = screenOpen;
+    document.body.classList.toggle('dialog-open', openDialogStack.length > 0);
+    document.querySelectorAll('[data-screen]').forEach(button => {
+      const isOpen = openDialogStack.some(dialog => dialog.id === button.dataset.screen);
+      button.classList.toggle('active', isOpen);
+      button.setAttribute('aria-expanded', String(isOpen));
+    });
+    document.getElementById('btnPhoneSearch').classList.toggle('active', openDialogStack.length === 0);
+  };
+
   const handleDialogOpened = (dialog) => {
     if (openDialogStack.includes(dialog)) return;
     const active = document.activeElement;
     const opener = active && active !== document.body && !dialog.contains(active) ? active : lastFocusOutsideDialogs;
     if (opener) dialogOpeners.set(dialog, opener);
     openDialogStack.push(dialog);
+    // Full screens replace each other, and side sheets replace each other. A sheet may open over
+    // a screen, so notes can be read beside a page.
+    if (dialog.matches('.screen')) closeDialogsExcept(dialog);
+    else if (dialog.matches('.sheet')) closeDialogsExcept(dialog, '.dialog.sheet');
+    reflectOpenDialogs();
     // Let the panel's own open handler run first; it may focus a specific field.
     requestAnimationFrame(() => focusInitialElement(dialog));
   };
@@ -7735,6 +6748,7 @@ ${itemsHtml}
     const index = openDialogStack.indexOf(dialog);
     if (index === -1) return;
     openDialogStack.splice(index, 1);
+    reflectOpenDialogs();
     const focusWasLost = document.activeElement === document.body || dialog.contains(document.activeElement);
     const opener = dialogOpeners.get(dialog);
     if (focusWasLost && opener && opener.isConnected && isShown(opener)) opener.focus({ preventScroll: true });
@@ -7745,6 +6759,8 @@ ${itemsHtml}
   const trapTabInTopDialog = (event) => {
     if (event.key !== 'Tab' || openDialogStack.length === 0) return;
     const dialog = openDialogStack[openDialogStack.length - 1];
+    // Full screens leave the header in reach, so they don't hold the focus.
+    if (dialog.matches('.screen')) return;
     const visible = focusableWithin(dialog);
     if (visible.length === 0) return;
     const first = visible[0];
@@ -7759,11 +6775,36 @@ ${itemsHtml}
     }
   };
 
-  // Start-page tool launcher forwards to the header button that already owns each tool.
-  const initHomeTools = () => {
-    document.querySelectorAll('.home-tool[data-opens]').forEach(tool => {
-      tool.addEventListener('click', () => document.getElementById(tool.dataset.opens)?.click());
-    });
+  // Escape closes one thing at a time: the smallest thing that is open.
+  const closeOnEscape = (event) => {
+    if (event.key !== 'Escape') return;
+    const menu = document.querySelector('details.menu[open]');
+    const small = [
+      [suggestionsDropdown, () => { closeSuggestions(); searchInput.focus(); }],
+      [browserSuggestionsDropdown, closeBrowserSuggestions],
+      [browserEngineDropdown, toggleBrowserEngineDropdown],
+      [browserShieldsPopover, closeShieldsPopover],
+      [browserDownloadsPopover, () => toggleDownloadsPopover(false)],
+      [document.getElementById('lensDropdownMenu'), () => btnActiveLens.click()],
+      [document.getElementById('dossierMenu'), () => document.getElementById('btnDossierExport').click()],
+      [aegisHighlighterToolbar, hideHighlighterToolbar]
+    ].find(([el]) => isShown(el));
+    const top = topDialog();
+
+    if (menu) {
+      menu.open = false;
+      menu.querySelector('summary').focus();
+    } else if (small) {
+      small[1]();
+    } else if (top === privateBrowserModalBackdrop && isShown(pageSummaryDrawer)) {
+      closePageSummaryDrawer();
+    } else if (top) {
+      (top.querySelector('[data-close], #btnClosePhoneMore')).click();
+    } else {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
   };
 
   const initDialogFocus = () => {
@@ -7771,6 +6812,8 @@ ${itemsHtml}
     const observer = new MutationObserver(mutations => mutations.forEach(m => syncDialogState(m.target)));
     dialogs.forEach(dialog => observer.observe(dialog, { attributes: true, attributeFilter: ['style', 'class'] }));
     document.addEventListener('keydown', trapTabInTopDialog);
+    window.addEventListener('keydown', closeOnEscape, true);
+    reflectOpenDialogs();
     document.addEventListener('focusin', (event) => {
       if (!event.target.closest(DIALOG_SELECTOR)) lastFocusOutsideDialogs = event.target;
     });
@@ -7788,11 +6831,6 @@ ${itemsHtml}
     initDialogFocus();
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initHomeTools);
-  } else {
-    initHomeTools();
-  }
-
+  // Last, so everything above exists before the first search runs.
+  init();
 })();
-

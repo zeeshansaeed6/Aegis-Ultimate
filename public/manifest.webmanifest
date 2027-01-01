@@ -1,11 +1,11 @@
 {
   "name": "Aegis Private Search & Engine",
   "short_name": "Aegis Search",
-  "description": "Zero-tracking, high-performance private search engine, BM25 vault, and sandboxed browser",
+  "description": "A search engine and private browser you run yourself",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0f1114",
-  "theme_color": "#0f1114",
+  "background_color": "#ffffff",
+  "theme_color": "#2b3fc0",
   "orientation": "any",
   "categories": [
     "utilities",

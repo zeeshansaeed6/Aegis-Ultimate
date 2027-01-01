@@ -2,11 +2,12 @@
  * Test Suite: UI shell integrity
  * Validates:
  * 1. Every element id that app.js looks up exists in index.html or is created by app.js itself
- * 2. theme.css is linked after styles.css and pre-cached by the service worker
+ * 2. theme.css is linked after styles.css, and the files the shell needs are pre-cached
  * 3. Lightbox zoom controls exist (the zoom handlers in app.js depend on them)
- * 4. Text colour tokens meet WCAG AA contrast (4.5:1) on every surface token
- * 5. Stylesheets load only from Google Fonts and no third-party scripts are loaded
- * 6. No rule sets white text on the brass accent (2.2:1, unreadable)
+ * 4. Text colours meet WCAG AA contrast (4.5:1) on every surface, in the light and dark themes,
+ *    and both ways of reaching the dark theme use the same colours
+ * 5. Nothing is loaded from another host: no scripts, no stylesheets, no fonts
+ * 6. Components take their colours from theme.css, so neither theme can end up with unreadable text
  */
 
 const assert = require('assert');
@@ -19,14 +20,6 @@ const js = read('public', 'app.js');
 const theme = read('public', 'theme.css');
 const sw = read('public', 'sw.js');
 
-// Ids that app.js looks up but that exist nowhere in the shell. Their handlers are
-// guarded with `if (el && ...)`, so they are inert. New entries should not be added here.
-const KNOWN_INERT_IDS = new Set([
-  'btnLightboxCopyUrl',
-  'btnLightboxOpenInTab',
-  'btnVideoOpenInTab'
-]);
-
 const luminance = (hex) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
     .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
@@ -36,10 +29,11 @@ const contrast = (a, b) => {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 };
-const token = (name) => {
-  const m = theme.match(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`));
-  assert(m, `theme.css must define --${name} as a 6-digit hex colour`);
-  return m[1];
+const block = (selector) => {
+  const at = theme.indexOf(`${selector} {`);
+  assert(at !== -1, `theme.css must have a ${selector} block`);
+  const body = theme.slice(at, theme.indexOf('}', at));
+  return Object.fromEntries([...body.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
 };
 
 function run() {
@@ -50,7 +44,7 @@ function run() {
   const shellIds = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
   const usedIds = new Set([...js.matchAll(/getElementById\(['"]([^'"]+)['"]\)/g)].map((m) => m[1]));
   const createdByScript = (id) => js.includes(`id="${id}"`) || js.includes(`id='${id}'`) || js.includes(`id=\\"${id}`);
-  const missing = [...usedIds].filter((id) => !shellIds.has(id) && !createdByScript(id) && !KNOWN_INERT_IDS.has(id));
+  const missing = [...usedIds].filter((id) => !shellIds.has(id) && !createdByScript(id));
   assert.deepStrictEqual(missing, [], `app.js references ids that exist nowhere: ${missing.join(', ')}`);
   console.log(`   ✓ ${usedIds.size} ids checked, none missing.`);
 
@@ -61,7 +55,10 @@ function run() {
   assert(stylesAt !== -1 && themeAt > stylesAt, 'theme.css must be linked after styles.css');
   assert(sw.includes("'/theme.css'"), 'service worker must pre-cache /theme.css');
   assert(fs.existsSync(path.join(__dirname, '..', 'public', 'theme.css')), 'public/theme.css must exist');
-  console.log('   ✓ theme.css loads after styles.css and is pre-cached.');
+  const precached = [...sw.matchAll(/^  '(\/[^']+\.\w+)'/gm)].map((m) => m[1]);
+  for (const file of precached) assert(fs.existsSync(path.join(__dirname, '..', 'public', file)), `sw.js pre-caches ${file}, which does not exist`);
+  for (const [, src] of html.matchAll(/<script src="([^"]+)"/g)) assert(precached.includes(`/${src}`), `sw.js must pre-cache /${src}`);
+  console.log(`   ✓ theme.css loads after styles.css; ${precached.length} pre-cached files all exist.`);
 
   // Test 3
   console.log('3. Checking lightbox zoom controls...');
@@ -72,40 +69,62 @@ function run() {
 
   // Test 4
   console.log('4. Checking text contrast (WCAG AA, 4.5:1)...');
-  const surfaces = ['bg-oled', 'bg-surface', 'bg-surface-elevated'].map(token);
-  const texts = ['text-primary', 'text-secondary', 'text-tertiary', 'accent-emerald', 'accent-cyan'];
-  for (const t of texts) {
-    for (const s of surfaces) {
-      const ratio = contrast(token(t), s);
-      assert(ratio >= 4.5, `--${t} on ${s} is ${ratio.toFixed(2)}:1, below 4.5:1`);
-    }
+  const themes = { light: block(':root'), dark: block(':root[data-theme="dark"]') };
+  const surfaces = ['paper', 'sheet', 'tint'];
+  const texts = ['ink', 'slate', 'blue', 'red'];
+  let pairs = 0;
+  const check = (name, text, surface) => {
+    const [a, b] = [themes[name][text], themes[name][surface]];
+    assert(/^#[0-9a-f]{6}$/i.test(a) && /^#[0-9a-f]{6}$/i.test(b), `--${text} and --${surface} must be 6-digit hex in the ${name} theme`);
+    const ratio = contrast(a, b);
+    assert(ratio >= 4.5, `${name}: --${text} on --${surface} is ${ratio.toFixed(2)}:1, below 4.5:1`);
+    pairs++;
+  };
+  for (const name of Object.keys(themes)) {
+    for (const t of texts) for (const s of surfaces) check(name, t, s);
+    check(name, 'ink', 'panel');
+    check(name, 'on-blue', 'blue');
+    check(name, 'on-blue', 'blue-deep');
+    for (const hl of ['hl-yellow', 'hl-emerald', 'hl-cyan', 'hl-magenta']) check(name, 'ink', hl);
   }
-  const ink = contrast(token('ink-on-accent'), token('accent-emerald'));
-  assert(ink >= 4.5, `ink on accent is ${ink.toFixed(2)}:1, below 4.5:1`);
-  console.log(`   ✓ ${texts.length} text tokens x ${surfaces.length} surfaces, plus ink on accent (${ink.toFixed(1)}:1).`);
+  assert.deepStrictEqual(block(':root:not([data-theme])'), themes.dark, 'the automatic dark theme must match the chosen one');
+  console.log(`   ✓ ${pairs} colour pairs across both themes.`);
 
   // Test 5
   console.log('5. Checking external resources...');
-  const hosts = new Set([...html.matchAll(/<link[^>]+href="(https?:\/\/[^"/]+)/g)].map((m) => m[1]));
-  const allowed = new Set(['https://fonts.googleapis.com', 'https://fonts.gstatic.com']);
-  for (const h of hosts) assert(allowed.has(h), `unexpected external stylesheet host ${h}`);
-  assert(!/<script[^>]+src="https?:/.test(html), 'index.html must not load third-party scripts');
-  console.log('   ✓ Only Google Fonts is loaded from outside; no third-party scripts.');
+  assert(!/<script[^>]+src=["']?(?:https?:)?\/\//.test(html), 'index.html must not load third-party scripts');
+  assert(!/<link[^>]+rel=["'](?:stylesheet|preconnect|preload|dns-prefetch)["'][^>]+href=["'](?:https?:)?\/\//.test(html)
+    && !/<link[^>]+href=["'](?:https?:)?\/\/[^>]+rel=["'](?:stylesheet|preconnect|preload|dns-prefetch)/.test(html), 'index.html must not load third-party stylesheets or fonts');
+  const sheets = { 'styles.css': read('public', 'styles.css'), 'pages.css': read('public', 'pages.css'), 'theme.css': theme };
+  for (const [file, css] of Object.entries(sheets)) {
+    for (const [, url] of css.matchAll(/url\("?([^")]+)"?\)/g)) {
+      assert(!/^(?:https?:)?\/\//.test(url), `${file} loads ${url} from another host`);
+      assert(fs.existsSync(path.join(__dirname, '..', 'public', url)), `${file} needs ${url}, which does not exist`);
+    }
+    assert(!/@import/.test(css), `${file} must not import other stylesheets`);
+  }
+  console.log('   ✓ Everything the shell needs is served by Aegis itself.');
 
   // Test 6
-  console.log('6. Checking for white text on the accent fill...');
+  console.log('6. Checking that components use theme colours...');
+  const defined = new Set([...Object.values(sheets).join('\n').matchAll(/--([\w-]+)\s*:/g)].map((m) => m[1]));
+  for (const [file, css] of Object.entries(sheets)) {
+    for (const [, name] of css.matchAll(/var\(--([\w-]+)\)/g)) assert(defined.has(name), `${file} uses --${name}, which is not defined`);
+  }
+  // Fixed colours are right only where the thing itself is fixed: reader papers, video, web pages, print.
+  const fixedByDesign = /reader-theme|card-reader|video|browser-iframe/;
   const offenders = [];
-  for (const file of [['public', 'styles.css'], ['server', 'browserSearch.js'], ['server', 'browserProxy.js']]) {
-    const src = read(...file);
-    for (const m of src.matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
-      const body = m[2];
-      const onAccent = /background(?:-color)?:\s*(?:#d2a85a|var\(--accent-emerald\)|linear-gradient\([^)]*(?:#d2a85a|accent-emerald))/.test(body);
-      const whiteText = /(?<![-\w])color:\s*(?:#fff\b|#ffffff|white)/.test(body);
-      if (onAccent && whiteText) offenders.push(`${file.join('/')}: ${m[1].trim().split('\n').pop().trim()}`);
+  for (const file of ['styles.css', 'pages.css']) {
+    for (const m of sheets[file].matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
+      const selector = m[1].trim().split('\n').pop().trim();
+      if (/(?<![\w-])(?:color|background|border(?:-\w+)?|fill|stroke):[^;]*#[0-9a-f]{3,6}/i.test(m[2]) && !fixedByDesign.test(selector)) offenders.push(`${file}: ${selector}`);
     }
   }
-  assert.deepStrictEqual(offenders, [], `white text on the accent fill: ${offenders.join('; ')}`);
-  console.log('   ✓ No white-on-brass rules.');
+  for (const file of ['browserSearch.js', 'browserProxy.js']) {
+    if (/<style>/.test(read('server', file))) offenders.push(`server/${file}: inline <style>`);
+  }
+  assert.deepStrictEqual(offenders, [], `fixed colours outside theme.css: ${offenders.join('; ')}`);
+  console.log('   ✓ No fixed colours outside theme.css.');
 
   console.log('\n🎉 ALL UI SHELL INTEGRITY TESTS PASSED!\n');
 }

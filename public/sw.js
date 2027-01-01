@@ -3,13 +3,19 @@
  * Ensures fast asset caching and standalone desktop app installability
  */
 
-const CACHE_NAME = 'aegis-cache-v2';
+const CACHE_NAME = 'aegis-cache-v3';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
   '/styles.css',
   '/theme.css',
+  '/pages.css',
   '/app.js',
+  '/qr.js',
+  '/pattern.svg',
+  '/fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2',
+  '/fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2',
+  '/icons/logo-96.png',
   '/manifest.webmanifest'
 ];
 
@@ -51,7 +57,9 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(event.request)
       .then((response) => {
-        if (response && response.status === 200 && event.request.method === 'GET') {
+        // "/?q=..." is the app shell with a search in its address. Storing it would write the
+        // search to disk, so only addresses without a query are kept.
+        if (response && response.status === 200 && event.request.method === 'GET' && url.origin === self.location.origin && !url.search) {
           const responseClone = response.clone();
           caches.open(CACHE_NAME).then((cache) => {
             cache.put(event.request, responseClone);
@@ -59,6 +67,6 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(event.request))
+      .catch(() => caches.match(event.request, { ignoreSearch: true }))
   );
 });
