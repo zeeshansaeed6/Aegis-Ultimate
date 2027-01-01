@@ -41,6 +41,11 @@ button { background: none; border: 0; cursor: pointer; }
 .ia-title { font-size: 20px; font-weight: 700; }
 .ia-code { margin: 12px 0; padding: 12px 16px; border-radius: 8px; background: var(--paper); font: 400 15px/24px "Atkinson Mono", ui-monospace, monospace; white-space: pre-wrap; }
 
+.ia-desc + .ia-desc { margin-top: 8px; }
+.ia-desc:has(button) { display: flex; gap: 8px; margin-top: 12px; }
+.ia-swatch { width: 96px; height: 96px; margin: 8px 0 12px; border: 1px solid var(--line); border-radius: 8px; }
+.ia-qr svg { display: block; width: 184px; height: 184px; margin: 8px 0 12px; border-radius: 8px; }
+
 .results-list { display: grid; gap: 28px; max-width: 680px; }
 .entry-meta { display: flex; gap: 16px; color: var(--slate); font-size: 14px; line-height: 20px; }
 .meta-domain { font-family: "Atkinson Mono", ui-monospace, monospace; }

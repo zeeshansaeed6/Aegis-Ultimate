@@ -11,6 +11,7 @@ const { vaultEngine } = require('./localIndex');
 const { spamFilter } = require('./spamFilter');
 const { searchImages, searchVideos } = require('./mediaSearch');
 const { searchAhmiaOnion } = require('./torProxy');
+const qrCode = require('../public/qr.js');
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -21,6 +22,80 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;');
 }
+
+const answerValue = (value, detail) => `
+        <div class="ia-calc-val">${escapeHtml(value)}</div>
+        <div class="ia-calc-expr">${escapeHtml(detail)}</div>`;
+const answerNote = (text) => `
+        <p class="ia-desc">${escapeHtml(text)}</p>`;
+const answerCode = (title, code, note) => `
+        <div class="ia-title">${escapeHtml(title)}</div>
+        <pre class="ia-code"><code>${escapeHtml(code)}</code></pre>${note ? answerNote(note) : ''}`;
+
+// The body of the answer card for each type resolveInstantAnswer can return.
+const ANSWER_BODIES = {
+  calculator: (a) => answerValue(a.result, a.expression),
+  unit_conversion: (a) => answerValue(a.result, a.from),
+  // The rates are constants in instantAnswers.js, so the card must not read as today's rate.
+  currency: (a) => answerValue(a.result, `${a.fromAmount} ${a.fromCurrency}`)
+    + answerNote(`Uses a fixed rate stored in Aegis (${a.rate}), not today's rate.`),
+  weather: (a) => answerValue(`${a.tempC} °C`, `${a.city}, ${a.condition}`)
+    + answerNote(`${a.tempF} °F, humidity ${a.humidity}, wind ${a.wind}. These are typical figures stored in Aegis, not today's weather.`),
+  world_clock: (a) => answerValue(a.time, `${a.title}, ${a.date}`),
+  dictionary: (a) => `
+        <div class="ia-title">${escapeHtml(a.word)}</div>
+        <div class="ia-calc-expr">${escapeHtml([a.phonetic, a.partOfSpeech].filter(Boolean).join(' '))}</div>`
+    + (a.definitions || []).map((d) => answerNote(d.definition) + (d.example ? answerNote(`Example: ${d.example}`) : '')).join('')
+    + (a.synonyms && a.synonyms.length ? answerNote(`Similar: ${a.synonyms.join(', ')}`) : ''),
+  cheatsheet: (a) => answerCode(a.title, a.code, a.description),
+  crypto_tool: (a) => answerCode(a.title, a.result),
+  url_codec_tool: (a) => answerCode(a.action, a.result),
+  password_tool: (a) => answerCode(a.title, a.password, `${parseInt(a.entropy, 10)} bits of randomness. Made by your Aegis server and not stored.`),
+  json_tool: (a) => (a.status === 'valid' ? answerCode(a.title, a.formatted) : answerCode(a.title, a.raw, a.error)),
+  color_tool: (a) => `
+        <div class="ia-swatch" style="background-color: ${escapeHtml(a.previewHex)}"></div>`
+    + answerCode(a.title, `${a.hex}\n${a.rgb}\n${a.hsl}`),
+  qr_tool: (a) => {
+    const svg = qrCode.toSvg(a.payload);
+    return svg
+      ? `
+        <div class="ia-qr">${svg}</div>${answerNote(a.payload)}`
+      : answerNote('This text is too long for a QR code. Keep it under 2,300 characters.');
+  },
+  maps: (a, tabId) => `
+        <div class="ia-title">${escapeHtml(a.location)}</div>
+        <p class="ia-desc"><a href="/api/browser/proxy?tabId=${encodeURIComponent(tabId)}&url=${encodeURIComponent(a.mapUrl)}" data-real-url="${escapeHtml(a.mapUrl)}">Open the map on OpenStreetMap</a></p>`,
+  timer: (a) => `
+        <div class="ia-calc-val" id="iaTimer" role="timer" data-seconds="${Number(a.seconds) || 0}">${escapeHtml(a.display || '00:00')}</div>
+        <p class="ia-desc"><button type="button" class="theater-action-btn" id="iaTimerToggle">Start</button> <button type="button" class="theater-action-btn" id="iaTimerReset">Reset</button></p>
+        <script>
+          (function() {
+            // Measured against the clock, because browsers slow intervals down in background tabs.
+            const display = document.getElementById('iaTimer');
+            const toggle = document.getElementById('iaTimerToggle');
+            const total = Number(display.dataset.seconds);
+            let elapsed = 0, startedAt = 0, ticker = null;
+            const pad = (n) => String(n).padStart(2, '0');
+            const spent = () => elapsed + (ticker ? (Date.now() - startedAt) / 1000 : 0);
+            const stop = (label) => { elapsed = spent(); clearInterval(ticker); ticker = null; toggle.textContent = label; };
+            const draw = () => {
+              const left = total ? Math.max(0, Math.ceil(total - spent())) : Math.floor(spent());
+              display.textContent = pad(Math.floor(left / 60)) + ':' + pad(left % 60);
+              if (total && left === 0 && ticker) { stop('Start'); elapsed = 0; display.textContent = 'Time is up'; }
+            };
+            toggle.addEventListener('click', () => {
+              if (ticker) return stop('Continue');
+              startedAt = Date.now();
+              ticker = setInterval(draw, 200);
+              toggle.textContent = 'Pause';
+            });
+            document.getElementById('iaTimerReset').addEventListener('click', () => { stop('Start'); elapsed = 0; draw(); });
+          })();
+        </script>`,
+  // Answers that are only a title and a description
+  text: (a) => `
+        <div class="ia-title">${escapeHtml(a.title || '')}</div>${answerNote(a.description || '')}`
+};
 
 /**
  * Handles GET /browser/search?q=<query>&cat=<category>&tabId=<tabId>&lens=<lens>
@@ -77,47 +152,15 @@ async function handleBrowserSearch(req, res) {
   // Build Instant Answer HTML Card
   let instantCardHtml = '';
   if (instantAnswer) {
-    let cardBody = '';
-    if (instantAnswer.type === 'calculator') {
-      cardBody = `
-        <div class="ia-calc-val">${escapeHtml(instantAnswer.result)}</div>
-        <div class="ia-calc-expr">${escapeHtml(instantAnswer.expression)}</div>
-      `;
-    } else if (instantAnswer.type === 'cheat_sheet') {
-      cardBody = `
-        <div class="ia-title">${escapeHtml(instantAnswer.title)}</div>
-        <pre class="ia-code"><code>${escapeHtml(instantAnswer.code)}</code></pre>
-        <p class="ia-desc">${escapeHtml(instantAnswer.description)}</p>
-      `;
-    } else if (instantAnswer.type === 'unit_conversion') {
-      cardBody = `
-        <div class="ia-calc-val">${escapeHtml(instantAnswer.result)}</div>
-        <div class="ia-calc-expr">${escapeHtml(instantAnswer.from)}</div>
-      `;
-    } else if (instantAnswer.type === 'currency') {
-      // The rates are constants in instantAnswers.js, so the card must not read as today's rate.
-      cardBody = `
-        <div class="ia-calc-val">${escapeHtml(instantAnswer.result)}</div>
-        <div class="ia-calc-expr">${escapeHtml(`${instantAnswer.fromAmount} ${instantAnswer.fromCurrency}`)}</div>
-        <p class="ia-desc">Uses a fixed rate stored in Aegis (${escapeHtml(instantAnswer.rate)}), not today's rate.</p>
-      `;
-    } else if (instantAnswer.type === 'tool_result') {
-      cardBody = `
-        <div class="ia-title">${escapeHtml(instantAnswer.title)}</div>
-        <pre class="ia-code"><code>${escapeHtml(instantAnswer.value)}</code></pre>
-        <p class="ia-desc">${escapeHtml(instantAnswer.subtitle || '')}</p>
-      `;
-    } else {
-      cardBody = `
-        <div class="ia-title">${escapeHtml(instantAnswer.title || '')}</div>
-        <p class="ia-desc">${escapeHtml(instantAnswer.description || '')}</p>
-      `;
-    }
+    const buildBody = ANSWER_BODIES[instantAnswer.type] || ANSWER_BODIES.text;
+    const cardBody = buildBody(instantAnswer, tabId);
+    // The stored weather figures are not live, whatever the answer's own label says.
+    const badge = instantAnswer.type === 'weather' ? 'Weather' : instantAnswer.badge;
 
     instantCardHtml = `
       <div class="instant-answer-card">
         <div class="ia-header">
-          <span class="ia-badge">⚡ ${escapeHtml(instantAnswer.badge || 'Instant Answer')}</span>
+          <span class="ia-badge">⚡ ${escapeHtml(badge || 'Instant Answer')}</span>
         </div>
         ${cardBody}
       </div>
