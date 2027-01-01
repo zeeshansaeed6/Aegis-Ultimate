@@ -145,13 +145,26 @@ async function testHttpEndpoints() {
       });
 
       // 12. In-Browser Search with Instant Answer Calculation
-      await check('GET /browser/search?q=calc:+12+*+5 renders instant answer card', async () => {
-        const res = await fetch(`${baseUrl}/browser/search?q=calc:+12+*+5&tabId=test_tab`);
+      // Compare the card's own text: a bare includes('60') also matched "font-weight: 600".
+      const cardText = async (query) => {
+        const res = await fetch(`${baseUrl}/browser/search?q=${encodeURIComponent(query)}&tabId=test_tab`);
         if (res.status !== 200) throw new Error(`Status was ${res.status}`);
         const html = await res.text();
         if (!html.includes('instant-answer-card')) throw new Error('Missing instant answer card');
-        if (!html.includes('60')) throw new Error('Missing calculated result 60');
-      });
+        const read = (name) => (html.match(new RegExp(`<div class="${name}">([^<]*)</div>`)) || [])[1];
+        return `${read('ia-calc-expr')} = ${read('ia-calc-val')}`;
+      };
+      for (const [query, expected] of [
+        ['calc: 12 * 5', '12 * 5 = 60'],
+        ['10 km to miles', '10 km = 6.214 miles'],
+        ['100 c to f', '100 °C = 212 °F'],
+        ['100 usd to eur', '100 USD = 92 EUR']
+      ]) {
+        await check(`GET /browser/search?q=${query} shows ${expected}`, async () => {
+          const shown = await cardText(query);
+          if (shown !== expected) throw new Error(`Card shows "${shown}"`);
+        });
+      }
 
       console.log(`\n========================================`);
       console.log(`HTTP Tests: ${passed + failed} | Passed: ${passed} | Failed: ${failed}`);

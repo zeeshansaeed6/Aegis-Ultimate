@@ -78,7 +78,7 @@ async function handleBrowserSearch(req, res) {
   let instantCardHtml = '';
   if (instantAnswer) {
     let cardBody = '';
-    if (instantAnswer.type === 'calc') {
+    if (instantAnswer.type === 'calculator') {
       cardBody = `
         <div class="ia-calc-val">${escapeHtml(instantAnswer.result)}</div>
         <div class="ia-calc-expr">${escapeHtml(instantAnswer.expression)}</div>
@@ -91,8 +91,15 @@ async function handleBrowserSearch(req, res) {
       `;
     } else if (instantAnswer.type === 'unit_conversion') {
       cardBody = `
-        <div class="ia-calc-val">${escapeHtml(instantAnswer.toValue)} ${escapeHtml(instantAnswer.toUnit)}</div>
-        <div class="ia-calc-expr">${escapeHtml(instantAnswer.fromValue)} ${escapeHtml(instantAnswer.fromUnit)}</div>
+        <div class="ia-calc-val">${escapeHtml(instantAnswer.result)}</div>
+        <div class="ia-calc-expr">${escapeHtml(instantAnswer.from)}</div>
+      `;
+    } else if (instantAnswer.type === 'currency') {
+      // The rates are constants in instantAnswers.js, so the card must not read as today's rate.
+      cardBody = `
+        <div class="ia-calc-val">${escapeHtml(instantAnswer.result)}</div>
+        <div class="ia-calc-expr">${escapeHtml(`${instantAnswer.fromAmount} ${instantAnswer.fromCurrency}`)}</div>
+        <p class="ia-desc">Uses a fixed rate stored in Aegis (${escapeHtml(instantAnswer.rate)}), not today's rate.</p>
       `;
     } else if (instantAnswer.type === 'tool_result') {
       cardBody = `
