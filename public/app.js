@@ -3650,11 +3650,34 @@
       }
     });
 
+    // Set while a refused certificate still needs explaining: Electron would leave the tab blank.
+    let refusedHost = '';
+    const explainRefusal = () => {
+      if (!refusedHost) return;
+      const text = [
+        'This connection is not secure',
+        `Aegis did not open ${refusedHost} because its certificate could not be verified. Someone on your network could be intercepting the connection, or the site is set up wrongly.`
+      ];
+      refusedHost = '';
+      wv.executeJavaScript(`document.body.replaceChildren(...${JSON.stringify(text)}.map((line, i) => {
+        const el = document.createElement(i ? 'p' : 'h1');
+        el.textContent = line;
+        return el;
+      }));
+      document.body.style.cssText = 'font: 16px/1.5 system-ui, sans-serif; max-width: 34rem; margin: 4rem auto; padding: 0 1rem; background: #fff; color: #161b33';`).catch(() => {});
+    };
+
     wv.addEventListener('did-fail-load', (e) => {
       if (e.errorCode === -3) return;
       console.warn('Webview failed to load:', e.validatedURL, e.errorDescription);
       triggerLoadingBar(false);
+      // Chromium numbers its certificate errors -200 to -299.
+      if (e.isMainFrame && e.errorCode <= -200 && e.errorCode > -300) {
+        refusedHost = new URL(e.validatedURL).host;
+        showToast(`${refusedHost} has an invalid certificate and was not opened.`, 'danger');
+      }
     });
+    wv.addEventListener('did-stop-loading', explainRefusal);
 
     wv.addEventListener('page-title-updated', (e) => {
       if (e.title) {

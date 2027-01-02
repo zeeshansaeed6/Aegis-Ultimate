@@ -439,6 +439,7 @@ Aegis enforces a strict zero-trust privacy policy:
 5. **Client-Side AES-GCM Keyring**: Bookmarks and sensitive vault items are encrypted in local storage with PBKDF2 key derivation and AES-GCM before storage.
 6. **Anti-Fingerprinting**: Disarms `navigator.webdriver` bot detection, prevents WebRTC candidate enumeration, and standardizes browser User-Agent strings.
 7. **Lookups that leave your machine**: A weather search sends the city name to Open-Meteo, and a currency search makes your Aegis server fetch the rate table from Coinbase, without your amount or currencies. Both requests come from the server, not from your browser.
+8. **Certificate checking**: Both the web server and the desktop app refuse sites whose certificate cannot be verified.
 
 ---
 
