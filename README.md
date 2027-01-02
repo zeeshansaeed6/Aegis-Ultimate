@@ -78,7 +78,7 @@ Press `Ctrl+K` to open a tool or run a bang shortcut from the keyboard.
 </p>
 
 ### Sandboxed browser
-Pages open in an isolated runtime with trackers and beacons stripped. Tabs are grouped into workspaces, and one click burns a tab.
+In the web version, pages are fetched by your Aegis server with trackers and beacons stripped, and each tab keeps its own cookies. The desktop app opens pages directly so that every site works, and does not filter trackers there. Tabs are grouped into workspaces. "Burn tab" erases the tab together with its cookies; in the desktop app it also removes the stored data of the sites that tab visited.
 
 <p align="center">
   <img src="docs/screenshots/browser.png" alt="Private browser with workspace tabs, toolbar and a start page of quick links" width="900"/>
@@ -224,7 +224,7 @@ Aegis is not just a search website—it is a complete, sovereign desktop browser
 
 ### 2. Autonomous Native Search Engine & Web Crawler Studio
 Aegis includes its own autonomous search engine and crawler—you can crawl any website or documentation and build your own private search engine from scratch:
-- **Autonomous Crawler Spider**: Configure seed URLs, crawl depth, max page count, same-domain scoping, and politeness delay (`/api/crawler/start`).
+- **Autonomous Crawler Spider**: Configure seed URLs, crawl depth (0 reads the first page only), max page count, same-domain scoping, and politeness delay (`/api/crawler/start`).
 - **Deterministic BM25 Okapi Scoring**: Inverted index ranking featuring term frequency-inverse document frequency (TF-IDF), token normalization, and English stopword elimination.
 - **Field Boosting & Authority Graph**: Weighted scoring prioritizing page titles (`3.0x`), meta descriptions (`2.0x`), and body content (`1.0x`), augmented by incoming internal link authority counters.
 - **Dynamic Relevance Snippets**: Extracts dynamic sentence snippets highlighting query keywords with `<mark>` tags.
@@ -284,11 +284,11 @@ Synthesize answers from multiple sources with factual grounding and verifiable c
 Aegis delivers complete feature parity with Google's instant widgets—executed with zero telemetry:
 1. 🧮 **Interactive Google Calculator**: Full mathematical engine supporting arithmetic, trigonometry, logarithms, powers (`calc: 12 * (4 + 5)` or interactive virtual keypad).
 2. 📐 **Interactive 2-Way Unit Converter**: Length, Weight, Temperature (°C/°F), and Digital Storage (Bytes, KB, MB, GB, TB).
-3. ⛅ **Live Weather Card**: Real-time conditions, temperature, humidity, wind speed, precipitation, and 5-day forecasts.
+3. ⛅ **Live Weather Card**: Current temperature, humidity, wind and a 5-day forecast from [Open-Meteo](https://open-meteo.com/) (`weather Lahore`). If the service does not answer, Aegis shows stored typical figures for a few large cities and says so.
 4. 📖 **Google-Grade Dictionary & Thesaurus**: Phonetic spelling, grammatical parts of speech, definitions, example sentences, and synonyms (`define serendipity`).
-5. 💱 **Currency Exchange & Crypto Quotes**: Live conversions for USD, EUR, GBP, JPY, INR, CAD, AUD, CHF, CNY, BTC, and ETH (`100 usd to eur`, `1 btc to usd`).
-6. ⏱️ **Stopwatch & Interactive Countdown Timer**: Clean millisecond stopwatch and configurable countdown timer (`stopwatch`, `timer 5m`).
-7. 🗺️ **Interactive OpenStreetMap Explorer**: Embeds interactive geographic maps without Google Maps tracking cookies (`map of Tokyo`).
+5. 💱 **Currency Exchange & Crypto Quotes**: Rates from [Coinbase](https://www.coinbase.com/) for USD, EUR, GBP, JPY, INR, CAD, AUD, CHF, CNY, BTC, and ETH (`100 usd to eur`, `1 btc to usd`). If the service does not answer, Aegis uses a stored rate and says so.
+6. ⏱️ **Stopwatch & Countdown Timer**: A stopwatch and a configurable countdown timer (`stopwatch`, `timer 5m`).
+7. 🗺️ **OpenStreetMap Lookup**: Opens a place on OpenStreetMap in the private browser, without Google Maps tracking cookies (`map of Tokyo`).
 8. 👨‍💻 **Developer Cheat Sheets**: Instant syntax references for `git undo`, `git discard`, `chmod 755`, `http 404`, and HTTP error codes.
 9. 🔐 **Zero-Knowledge Password & Diceware Generator**: Cryptographically secure password generation with entropy calculations generated purely in volatile memory (`password 24`, `passphrase 5`).
 10. 🧱 **JSON Formatter & Syntax Validator**: Prettifies and validates raw JSON payloads (`json: {"name": "Aegis"}`).
@@ -331,7 +331,7 @@ Aegis delivers complete feature parity with Google's instant widgets—executed 
 | `Alt + N` | Global | Open or close Notes |
 | `Ctrl + T` | Browser | Open New Sandboxed Browser Tab |
 | `Ctrl + W` | Browser | Close Active Browser Tab |
-| `Ctrl + Shift + K` | Browser | **Burn Active Tab Session** (Shred cookies, cache, and history) |
+| `Ctrl + Shift + K` | Browser | **Burn Active Tab** (erases the tab and its cookies) |
 | `Ctrl + Shift + B` | Global | Launch Sandboxed Private Browser Window |
 | `Ctrl + Shift + C` | Global | Open Autonomous Web Crawler Studio |
 | `Ctrl + Shift + X` | Global | **Emergency Panic Wipe** (Purge volatile memory and reset view) |
@@ -365,8 +365,8 @@ Aegis delivers complete feature parity with Google's instant widgets—executed 
 | :--- | :--- | :--- |
 | **Interactive Calculator** | `calc: (24 * 1.5) + sqrt(144)` | Interactive calculator card with result `48` |
 | **Unit Converter** | `100 km to miles` | 2-way length converter card: `62.1371 miles` |
-| **Currency Converter** | `50 eur to usd` | Live currency exchange card |
-| **Live Weather** | `weather Tokyo` | Interactive weather card with humidity & 5-day forecast |
+| **Currency Converter** | `50 eur to usd` | Exchange rate card |
+| **Live Weather** | `weather Tokyo` | Weather card with humidity, wind & 5-day forecast |
 | **Dictionary & Thesaurus** | `define serendipity` | Phonetics, definition, example sentence, synonyms |
 | **Timer / Stopwatch** | `timer 5m` or `stopwatch` | Interactive countdown timer / millisecond stopwatch |
 | **Password Generator** | `password 24` | 24-character cryptographic password with entropy score |
@@ -406,15 +406,15 @@ If you wish to use generative LLM summaries:
 
 ## 🧪 Automated Test Suite & Quality Assurance
 
-Aegis includes 11 automated test suites verifying every layer of the application:
+Aegis includes 12 automated test suites:
 
 ```bash
 npm test
 ```
 
-### Verified Test Breakdown (93/93 Tests Passing — 100% Success Rate):
+### Test breakdown (117 checks; some depend on outside services and pass without results when offline):
 - ✅ **Core Engine Suite** (`test_engine.js`): 27/27 passed (Instant tools, calculators, units, hashers, lenses).
-- ✅ **HTTP Integration Suite** (`test_http.js`): 12/12 passed (Server routes, headers, OpenSearch, privacy endpoints).
+- ✅ **HTTP Integration Suite** (`test_http.js`): 31/31 passed (Server routes, headers, OpenSearch, instant answers in the private browser).
 - ✅ **Native Inverted Index Suite** (`test_native_engine.js`): 6/6 passed (BM25 scoring, field boosting, link authority graph).
 - ✅ **Sandboxed Browser Suite** (`test_browser_proxy.js`): 6/6 passed (SSRF protection, tracker sanitization, session burn).
 - ✅ **Google Parity Suite** (`test_google_parity.js`): 8/8 passed (Calculator, unit converter, weather, dictionary, timer, maps).
@@ -424,6 +424,7 @@ npm test
 - ✅ **Split View & AI Summarizer Suite** (`test_split_and_summarizer.js`): 7/7 passed (Split-pane layout, page summarizer, NLP fallback).
 - ✅ **Time Machine & Web Highlighter Suite** (`test_time_machine_and_highlighter.js`): 6/6 passed (Wayback snapshots, archive fallbacks, annotations, global shortcut).
 - ✅ **UI Shell Integrity Suite** (`test_ui_assets.js`): 6/6 passed (element ids used by `app.js`, theme wiring, lightbox zoom controls, WCAG AA text contrast, external resources, text on the accent fill).
+- ✅ **Live Figures Suite** (`test_live_data.js`): 5/5 passed (Weather and rates from stand-in services, offline fallbacks, map coordinates).
 
 ---
 
@@ -437,6 +438,8 @@ Aegis enforces a strict zero-trust privacy policy:
 4. **Server-Side SSRF Protection**: The internal proxy blocks requests targeting internal RFC 1918 subnets (`127.0.0.1`, `10.0.0.0/8`, `192.168.0.0/16`, `169.254.169.254`), preventing intranet exploitation.
 5. **Client-Side AES-GCM Keyring**: Bookmarks and sensitive vault items are encrypted in local storage with PBKDF2 key derivation and AES-GCM before storage.
 6. **Anti-Fingerprinting**: Disarms `navigator.webdriver` bot detection, prevents WebRTC candidate enumeration, and standardizes browser User-Agent strings.
+7. **Lookups that leave your machine**: A weather search sends the city name to Open-Meteo, and a currency search makes your Aegis server fetch the rate table from Coinbase, without your amount or currencies. Both requests come from the server, not from your browser.
+8. **Certificate checking**: Both the web server and the desktop app refuse sites whose certificate cannot be verified.
 
 ---
 
@@ -546,10 +549,11 @@ Aegis-Ultimate/
 │   ├── browserSearch.js       # Standalone in-browser search results renderer
 │   ├── aiSynthesizer.js       # Cited AI synthesis (Ollama, Gemini, Offline NLP)
 │   ├── deepResearch.js        # Autonomous multi-vector deep research agent
+│   ├── liveData.js            # Live weather and exchange rates, with stored fallbacks
 │   ├── instantAnswers.js      # 15+ Google-grade instant tools, calculator, & knowledge cards
 │   ├── localIndex.js          # In-memory BM25 document vault
 │   ├── folderWatcher.js       # Real-time local directory file watcher
-│   ├── timeMachine.js         # Wayback Machine, Archive.today & Google Cache lookups
+│   ├── timeMachine.js         # Wayback Machine & Archive.today lookups
 │   ├── mediaSearch.js         # Images & videos search with proxy stream
 │   ├── lenses.js              # 10 specialized Focus Lenses manager
 │   ├── torProxy.js            # Ahmia onion dark web gateway
@@ -582,7 +586,8 @@ Aegis-Ultimate/
     ├── test_flagship_suite.js             # Deep research & AES-256-GCM tests
     ├── test_split_and_summarizer.js       # Split-screen & AI page summarizer tests
     ├── test_time_machine_and_highlighter.js # Wayback lookup & highlighter tests
-    └── test_ui_assets.js                  # UI shell ids, theme wiring & contrast tests
+    ├── test_ui_assets.js                  # UI shell ids, theme wiring & contrast tests
+    └── test_live_data.js                  # Live weather, exchange rates & fallbacks
 ```
 
 ---
@@ -599,7 +604,7 @@ Aegis-Ultimate/
 **A:** No. By default, Aegis uses its **Smart Offline Extractive NLP** engine which runs 100% locally on your machine. If you configure Ollama, synthesis runs entirely on your local GPU/CPU. If you opt into providing a personal Gemini API key, your key is stored strictly in your browser and used only for explicit AI synthesis requests.
 
 #### Q: Can I use Aegis as my primary browser?
-**A:** Yes. The Electron desktop app includes multi-tab browsing, split-screen side-by-side mode, Arc-style workspaces, download management, Chrome extensions, and full session burning.
+**A:** Yes. The Electron desktop app includes multi-tab browsing, split-screen side-by-side mode, Arc-style workspaces, download management, Chrome extensions, and tab burning that removes site cookies and storage.
 
 ---
 
@@ -634,7 +639,7 @@ Start the server with `PORT=3939 npm run server`, then capture the views with Pl
 Contributions are warmly welcomed! To contribute:
 1. Fork the repository.
 2. Create your feature branch (`git checkout -b feature/awesome-feature`).
-3. Verify that all 11 test suites pass (`npm test`).
+3. Verify that all 12 test suites pass (`npm test`).
 4. Commit your changes (`git commit -m 'feat: add awesome feature'`).
 5. Push to the branch (`git push origin feature/awesome-feature`).
 6. Open a Pull Request.

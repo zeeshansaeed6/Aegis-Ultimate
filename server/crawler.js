@@ -108,7 +108,8 @@ class WebCrawler {
     this.currentJob = {
       seedUrl: normalizedSeed,
       maxPages: Math.min(Math.max(Number(maxPages) || 20, 5), 500),
-      maxDepth: Math.min(Math.max(Number(maxDepth) || 2, 1), 5),
+      // Depth 0 reads the first page only.
+      maxDepth: Math.min(Math.max(Math.trunc(Number(maxDepth)) || 0, 0), 5),
       sameDomainOnly: Boolean(sameDomainOnly),
       delayMs: Math.max(Number(delayMs) || 180, 50),
       pagesCrawled: 0,

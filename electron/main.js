@@ -60,22 +60,14 @@ function bootLocalServer(startPort = 3000) {
   });
 }
 
-// Chromium Network & Windows Process Stability & Universal SSL Compatibility Flags
-// Prevents network service utility process disconnects, crashes, and net_error -101 SSL handshake resets
+// Chromium Network & Windows Process Stability Flags
+// Prevents network service utility process disconnects, crashes, and net_error -101 SSL handshake resets.
+// Certificates are checked by Chromium as usual; do not add a bypass, it exposes passwords to the network.
 app.commandLine.appendSwitch('enable-features', 'NetworkServiceInProcess');
 app.commandLine.appendSwitch('disable-features', 'NetworkServiceSandbox,PostQuantumKyber,EncryptedClientHello');
-app.commandLine.appendSwitch('ignore-certificate-errors');
-app.commandLine.appendSwitch('allow-insecure-localhost', 'true');
-
 // Authentic Google Chrome User-Agent: Prevents Google/Gmail "This browser or app may not be secure" blocks
 const CHROME_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 app.userAgentFallback = CHROME_USER_AGENT;
-
-// Universal Certificate Error Bypass: guarantees no SSL handshake crash or net_error on any external website
-app.on('certificate-error', (event, webContents, url, error, certificate, callback) => {
-  event.preventDefault();
-  callback(true);
-});
 
 // Graceful child process resilience (suppresses noisy network worker restarts)
 app.on('child-process-gone', (_event, details) => {
@@ -99,11 +91,6 @@ function setupSessionHandlers() {
 
     // Enforce Chrome User-Agent on all network requests and client headers
     sess.setUserAgent(CHROME_USER_AGENT);
-
-    // Universal TLS & Certificate verification bypass for third-party CDNs, ad-stubs, and legacy hosts
-    sess.setCertificateVerifyProc((request, callback) => {
-      callback(0); // 0 = accept certificate and proceed
-    });
 
     // Safe permission handling for multimedia, audio, video, fullscreen, clipboard
     sess.setPermissionRequestHandler((webContents, permission, callback) => {
@@ -334,6 +321,31 @@ ipcMain.on('open-external-safe', (_event, url) => {
       }
     `).catch(() => {});
   }
+});
+
+// ==========================================================================
+// IPC Handlers: Site data of the built-in browser (burn tab and wipe)
+// ==========================================================================
+const browsingSession = () => session.fromPartition('persist:aegis_user');
+
+ipcMain.handle('site-data-clear', async (_event, origins) => {
+  const sess = browsingSession();
+  for (const origin of (Array.isArray(origins) ? origins : []).filter((o) => /^https?:\/\//i.test(o))) {
+    // Cookies set for the parent domain apply to this address too, and a per-origin clear can miss them.
+    for (const cookie of await sess.cookies.get({ url: origin })) {
+      const host = cookie.domain.replace(/^\./, '');
+      await sess.cookies.remove(`${cookie.secure ? 'https' : 'http'}://${host}${cookie.path}`, cookie.name);
+    }
+    await sess.clearStorageData({ origin });
+  }
+  await sess.cookies.flushStore();
+});
+
+ipcMain.handle('site-data-clear-all', async () => {
+  const sess = browsingSession();
+  await sess.clearStorageData();
+  await sess.clearCache();
+  await sess.clearAuthCache();
 });
 
 // ==========================================================================

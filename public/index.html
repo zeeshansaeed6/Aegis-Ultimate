@@ -670,7 +670,7 @@
             <button type="button" class="crawler-preset-btn link-btn" data-preset="arch">Arch wiki</button>
           </p>
           <div class="slider"><label for="crawlerMaxPages">Pages to read</label><output id="valMaxPages">15</output><input type="range" id="crawlerMaxPages" min="1" max="100" value="15"></div>
-          <div class="slider"><label for="crawlerMaxDepth">Link depth</label><output id="valMaxDepth">2</output><input type="range" id="crawlerMaxDepth" min="1" max="5" value="2"></div>
+          <div class="slider"><label for="crawlerMaxDepth">Link depth (0 is the first page only)</label><output id="valMaxDepth">2</output><input type="range" id="crawlerMaxDepth" min="0" max="5" value="2"></div>
           <div class="slider"><label for="crawlerDelayMs">Wait between pages</label><output id="valDelayMs">300 ms</output><input type="range" id="crawlerDelayMs" min="100" max="2000" step="50" value="300"></div>
           <div class="sheet-foot">
             <button type="button" class="btn btn-primary" id="btnStartCrawl">Start crawl</button>

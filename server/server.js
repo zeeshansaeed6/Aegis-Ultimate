@@ -11,6 +11,7 @@ const compression = require('compression');
 const { aggregateSearch } = require('./metaSearch');
 const { vaultEngine } = require('./localIndex');
 const { sanitizeUrl, fetchAndSanitizePage } = require('./proxyReader');
+const { withLiveFigures } = require('./liveData');
 const { BANGS, parseBang, resolveInstantAnswer, resolveKnowledgeGraph } = require('./instantAnswers');
 const { synthesizeAnswer, summarizeWebpage } = require('./aiSynthesizer');
 const { searchImages, searchVideos, proxyImageStream } = require('./mediaSearch');
@@ -130,7 +131,7 @@ app.get('/api/search', async (req, res) => {
   }
 
   // 2. Check for Instant Answers & Knowledge Graph
-  const instantAnswer = resolveInstantAnswer(query);
+  const instantAnswer = await withLiveFigures(resolveInstantAnswer(query));
   const knowledgeGraph = resolveKnowledgeGraph(query);
 
   // 3. Category: Local Vault
@@ -202,7 +203,7 @@ app.get('/api/search', async (req, res) => {
       results: nativeResults,
       instantAnswer: {
         type: 'privacy_card',
-        badge: '⚡ Own Search Engine',
+        badge: 'Own Search Engine',
         title: 'Native Crawled Index (100% Offline)',
         description: `Queried your autonomous inverted index across ${nativeEngine.getStats().indexedPages} crawled pages with zero external requests.`
       }
