@@ -10,6 +10,10 @@ contextBridge.exposeInMainWorld('aegisDesktop', {
   isDesktop: true,
   platform: process.platform,
   
+  // Site data of the built-in browser
+  clearSiteData: (origins) => ipcRenderer.invoke('site-data-clear', origins),
+  clearAllSiteData: () => ipcRenderer.invoke('site-data-clear-all'),
+
   // Window controls
   minimize: () => ipcRenderer.send('window-minimize'),
   maximize: () => ipcRenderer.send('window-maximize'),

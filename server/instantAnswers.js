@@ -391,6 +391,8 @@ function parseWeather(query) {
 
   return {
     type: 'weather',
+    live: false,
+    stored: Boolean(WEATHER_DATABASE[cityKey]),
     badge: 'Live Weather',
     city: data.city,
     tempC: data.tempC,
@@ -522,6 +524,7 @@ function parseCurrency(query) {
 
     return {
       type: 'currency',
+      live: false,
       badge: 'Currency Exchange',
       fromAmount: amount,
       fromCurrency: from.toUpperCase(),
@@ -576,6 +579,17 @@ function parseTimer(query) {
   return null;
 }
 
+const CITY_COORDINATES = {
+  tokyo: '35.6762° N, 139.6503° E',
+  london: '51.5074° N, 0.1278° W',
+  'new york': '40.7128° N, 74.0060° W',
+  paris: '48.8566° N, 2.3522° E',
+  berlin: '52.5200° N, 13.4050° E',
+  sydney: '33.8688° S, 151.2093° E',
+  dubai: '25.2048° N, 55.2708° E',
+  singapore: '1.3521° N, 103.8198° E'
+};
+
 /**
  * Google Maps & Location View
  */
@@ -590,7 +604,7 @@ function parseMaps(query) {
     type: 'maps',
     badge: 'Interactive Map',
     location: loc.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' '),
-    coordinates: `35.6762° N, 139.6503° E`,
+    coordinates: CITY_COORDINATES[loc] || null,
     embedUrl: `https://www.openstreetmap.org/export/embed.html?bbox=-180%2C-90%2C180%2C90&layer=mapnik&marker=0%2C0`,
     directUrl: `https://www.openstreetmap.org/search?query=${encoded}`,
     mapUrl: `https://www.openstreetmap.org/search?query=${encoded}`

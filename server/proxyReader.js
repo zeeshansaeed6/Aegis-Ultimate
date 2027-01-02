@@ -164,7 +164,7 @@ async function fetchAndSanitizePage(targetUrl) {
       title: pageTitle,
       author: pageAuthor,
       readingTime: `${readingTimeMin} min read`,
-      trackersBlocked: Math.max(trackersBlocked, 3), // Base analytics scripts stripped
+      trackersBlocked,
       sanitizedHtml: cleanedHtml
     };
   } catch (err) {

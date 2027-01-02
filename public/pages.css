@@ -50,7 +50,6 @@ button { background: none; border: 0; cursor: pointer; }
 .entry-meta { display: flex; gap: 16px; color: var(--slate); font-size: 14px; line-height: 20px; }
 .meta-domain { font-family: "Atkinson Mono", ui-monospace, monospace; }
 /* "A+ Encrypted" is printed on every result whatever the site does, so it tells the reader nothing. */
-.meta-badge { display: none; }
 .entry-title { margin: 2px 0; font-size: 22px; line-height: 30px; font-weight: 600; }
 .entry-link { text-decoration: none; }
 .entry-link:hover { text-decoration: underline; text-decoration-thickness: 2px; }
@@ -87,7 +86,6 @@ button { background: none; border: 0; cursor: pointer; }
 .theater-actions-bar { display: flex; flex-wrap: wrap; gap: 8px; }
 
 .empty-state { max-width: 680px; }
-.empty-icon { display: none; }
 .empty-state h3 { font-size: 22px; }
 .empty-state p { margin: 4px 0 12px; color: var(--slate); }
 .bang-suggestions { display: flex; flex-wrap: wrap; gap: 4px 24px; }
@@ -106,7 +104,7 @@ body:has(> .challenge-card, > .error-card, > .defense-card, > .card)::before {
   mask: url("pattern.svg") 0 0 / 960px 476px;
 }
 .challenge-card, .error-card, .defense-card, body > .card { max-width: 800px; padding: 48px 32px 64px clamp(24px, 7vw, 96px); }
-.emblem-wrapper, .icon-badge-wrapper, .shield-emblem, .card > .icon, .url-display > span:first-child { display: none; }
+.emblem-wrapper, .shield-emblem { display: none; }
 .challenge-card h2, .defense-card h2, .error-card h1, .card h2 { font-size: 34px; line-height: 40px; font-weight: 700; letter-spacing: -.02em; text-wrap: balance; }
 .challenge-badge, .error-card .status-pill { display: inline-block; margin-bottom: 4px; color: var(--slate); font-weight: 600; text-transform: lowercase; }
 .challenge-badge::first-letter, .error-card .status-pill::first-letter { text-transform: uppercase; }

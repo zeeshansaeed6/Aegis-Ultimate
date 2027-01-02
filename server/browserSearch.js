@@ -11,6 +11,7 @@ const { vaultEngine } = require('./localIndex');
 const { spamFilter } = require('./spamFilter');
 const { searchImages, searchVideos } = require('./mediaSearch');
 const { searchAhmiaOnion } = require('./torProxy');
+const { withLiveFigures } = require('./liveData');
 const qrCode = require('../public/qr.js');
 
 function escapeHtml(str) {
@@ -36,11 +37,13 @@ const answerCode = (title, code, note) => `
 const ANSWER_BODIES = {
   calculator: (a) => answerValue(a.result, a.expression),
   unit_conversion: (a) => answerValue(a.result, a.from),
-  // The rates are constants in instantAnswers.js, so the card must not read as today's rate.
   currency: (a) => answerValue(a.result, `${a.fromAmount} ${a.fromCurrency}`)
-    + answerNote(`Uses a fixed rate stored in Aegis (${a.rate}), not today's rate.`),
+    + answerNote(a.live ? `${a.rate}, from ${a.source}.` : `The rate service did not answer. This is a fixed rate stored in Aegis (${a.rate}), not today's rate.`),
   weather: (a) => answerValue(`${a.tempC} °C`, `${a.city}, ${a.condition}`)
-    + answerNote(`${a.tempF} °F, humidity ${a.humidity}, wind ${a.wind}. These are typical figures stored in Aegis, not today's weather.`),
+    + answerNote(`${a.tempF} °F, humidity ${a.humidity}, wind ${a.wind}.`)
+    + (a.live
+      ? answerNote(a.forecast.map((d) => `${d.day} ${d.highC}° / ${d.lowC}°`).join(', ')) + answerNote(`From ${a.source}.`)
+      : answerNote("The weather service did not answer. These are typical figures stored in Aegis, not today's weather.")),
   world_clock: (a) => answerValue(a.time, `${a.title}, ${a.date}`),
   dictionary: (a) => `
         <div class="ia-title">${escapeHtml(a.word)}</div>
@@ -112,7 +115,7 @@ async function handleBrowserSearch(req, res) {
   }
 
   // 1. Instant Answer
-  const instantAnswer = resolveInstantAnswer(query);
+  const instantAnswer = await withLiveFigures(resolveInstantAnswer(query));
 
   let results = [];
   let errorMsg = null;
@@ -154,13 +157,13 @@ async function handleBrowserSearch(req, res) {
   if (instantAnswer) {
     const buildBody = ANSWER_BODIES[instantAnswer.type] || ANSWER_BODIES.text;
     const cardBody = buildBody(instantAnswer, tabId);
-    // The stored weather figures are not live, whatever the answer's own label says.
-    const badge = instantAnswer.type === 'weather' ? 'Weather' : instantAnswer.badge;
+    // Stored figures must not be labelled as live.
+    const badge = instantAnswer.type === 'weather' && !instantAnswer.live ? 'Weather' : instantAnswer.badge;
 
     instantCardHtml = `
       <div class="instant-answer-card">
         <div class="ia-header">
-          <span class="ia-badge">⚡ ${escapeHtml(badge || 'Instant Answer')}</span>
+          <span class="ia-badge">${escapeHtml(badge || 'Instant Answer')}</span>
         </div>
         ${cardBody}
       </div>
@@ -212,16 +215,16 @@ async function handleBrowserSearch(req, res) {
           </div>
           <div class="theater-actions-bar">
             <a id="btnTheaterVisit" href="#" target="_blank" rel="noopener noreferrer" class="theater-action-btn primary" title="Visit Page Directly in New Tab">
-              🌐 Visit Page ↗
+              Visit Page
             </a>
             <a id="btnTheaterOpenImg" href="#" target="_blank" rel="noopener noreferrer" class="theater-action-btn" title="Open Full Image in New Tab">
-              🖼️ Open Full Image ↗
+              Open Full Image
             </a>
             <button type="button" class="theater-action-btn" id="btnTheaterCopyLink" title="Copy Image Address">
-              📋 Copy Link
+              Copy Link
             </button>
             <a id="btnTheaterDownload" href="#" download class="theater-action-btn" title="Download Image">
-              ⬇️ Download
+              Download
             </a>
           </div>
         </div>
@@ -250,7 +253,6 @@ async function handleBrowserSearch(req, res) {
   } else if (results.length === 0) {
     resultsListHtml = `
       <div class="empty-state">
-        <div class="empty-icon">🛡️</div>
         <h3>No results found for "${escapeHtml(query)}"</h3>
         <p>Try searching with broader terms or use DuckDuckGo-style bangs to jump directly:</p>
         <div class="bang-suggestions">
@@ -267,7 +269,7 @@ async function handleBrowserSearch(req, res) {
         ${results.map(item => {
           const targetUrl = item.url || '#';
           const proxyHref = `/api/browser/proxy?tabId=${encodeURIComponent(tabId)}&url=${encodeURIComponent(targetUrl)}`;
-          const sourceBadge = item.source || (item.category === 'own' ? '⚡ Native Index' : 'Web');
+          const sourceBadge = item.source || (item.category === 'own' ? 'Native Index' : 'Web');
           const domain = item.domain || (targetUrl.startsWith('http') ? new URL(targetUrl).hostname : 'aegis');
 
           return `
@@ -275,15 +277,14 @@ async function handleBrowserSearch(req, res) {
               <div class="entry-meta">
                 <span class="meta-domain">${escapeHtml(domain)}</span>
                 <span class="meta-source">${escapeHtml(sourceBadge)}</span>
-                <span class="meta-badge">A+ Encrypted</span>
               </div>
               <h3 class="entry-title">
                 <a href="${proxyHref}" class="entry-link" data-real-url="${escapeHtml(targetUrl)}">${escapeHtml(item.title || targetUrl)}</a>
               </h3>
               <p class="entry-snippet">${escapeHtml(item.snippet || '')}</p>
               <div class="entry-actions">
-                <a href="${proxyHref}" class="action-btn" data-real-url="${escapeHtml(targetUrl)}">🛡️ Open Sandboxed</a>
-                <a href="${escapeHtml(targetUrl)}" target="_blank" rel="noopener noreferrer" class="action-btn action-ext no-intercept" data-real-url="${escapeHtml(targetUrl)}" onclick="try{window.open('${escapeHtml(targetUrl)}','_blank','noopener,noreferrer');return false;}catch(e){}">↗️ Official Website</a>
+                <a href="${proxyHref}" class="action-btn" data-real-url="${escapeHtml(targetUrl)}">Open Sandboxed</a>
+                <a href="${escapeHtml(targetUrl)}" target="_blank" rel="noopener noreferrer" class="action-btn action-ext no-intercept" data-real-url="${escapeHtml(targetUrl)}" onclick="try{window.open('${escapeHtml(targetUrl)}','_blank','noopener,noreferrer');return false;}catch(e){}">Official Website</a>
               </div>
             </article>
           `;
@@ -297,7 +298,7 @@ async function handleBrowserSearch(req, res) {
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>🔍 ${escapeHtml(query)} - Aegis Search</title>
+  <title>${escapeHtml(query)} - Aegis Search</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="stylesheet" href="/pages.css">
   <link rel="stylesheet" href="/theme.css">
@@ -329,12 +330,12 @@ async function handleBrowserSearch(req, res) {
 
     <!-- Category Tabs -->
     <nav class="category-nav">
-      <a href="/browser/search?tabId=${encodeURIComponent(tabId)}&q=${encodeURIComponent(query)}&cat=all" class="cat-link ${category === 'all' ? 'active' : ''}">🌐 All Web</a>
-      <a href="/browser/search?tabId=${encodeURIComponent(tabId)}&q=${encodeURIComponent(query)}&cat=images" class="cat-link ${category === 'images' ? 'active' : ''}">🖼️ Images</a>
-      <a href="/browser/search?tabId=${encodeURIComponent(tabId)}&q=${encodeURIComponent(query)}&cat=videos" class="cat-link ${category === 'videos' ? 'active' : ''}">🎬 Videos</a>
-      <a href="/browser/search?tabId=${encodeURIComponent(tabId)}&q=${encodeURIComponent(query)}&cat=tech" class="cat-link ${category === 'tech' ? 'active' : ''}">💻 Tech & Code</a>
-      <a href="/browser/search?tabId=${encodeURIComponent(tabId)}&q=${encodeURIComponent(query)}&cat=vault" class="cat-link ${category === 'vault' ? 'active' : ''}">📁 Vault Notes</a>
-      <a href="/browser/search?tabId=${encodeURIComponent(tabId)}&q=${encodeURIComponent(query)}&cat=onion" class="cat-link ${category === 'onion' ? 'active' : ''}">🧅 Tor Onion</a>
+      <a href="/browser/search?tabId=${encodeURIComponent(tabId)}&q=${encodeURIComponent(query)}&cat=all" class="cat-link ${category === 'all' ? 'active' : ''}">All Web</a>
+      <a href="/browser/search?tabId=${encodeURIComponent(tabId)}&q=${encodeURIComponent(query)}&cat=images" class="cat-link ${category === 'images' ? 'active' : ''}">Images</a>
+      <a href="/browser/search?tabId=${encodeURIComponent(tabId)}&q=${encodeURIComponent(query)}&cat=videos" class="cat-link ${category === 'videos' ? 'active' : ''}">Videos</a>
+      <a href="/browser/search?tabId=${encodeURIComponent(tabId)}&q=${encodeURIComponent(query)}&cat=tech" class="cat-link ${category === 'tech' ? 'active' : ''}">Tech & Code</a>
+      <a href="/browser/search?tabId=${encodeURIComponent(tabId)}&q=${encodeURIComponent(query)}&cat=vault" class="cat-link ${category === 'vault' ? 'active' : ''}">Vault Notes</a>
+      <a href="/browser/search?tabId=${encodeURIComponent(tabId)}&q=${encodeURIComponent(query)}&cat=onion" class="cat-link ${category === 'onion' ? 'active' : ''}">Tor Onion</a>
     </nav>
   </header>
 
@@ -359,7 +360,7 @@ async function handleBrowserSearch(req, res) {
           tabId: ${JSON.stringify(tabId)},
           url: window.location.href,
           targetUrl: window.location.href,
-          title: ${JSON.stringify('🔍 ' + query)},
+          title: ${JSON.stringify('' + query)},
           favicon: '/favicon.ico'
         }, '*');
       } catch(e) {}
@@ -448,7 +449,7 @@ async function handleBrowserSearch(req, res) {
             try {
               await navigator.clipboard.writeText(url);
               const orig = btnCopy.textContent;
-              btnCopy.textContent = '✓ Copied!';
+              btnCopy.textContent = 'Copied';
               setTimeout(() => btnCopy.textContent = orig, 1500);
             } catch(e) {}
           }

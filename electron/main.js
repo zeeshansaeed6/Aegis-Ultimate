@@ -337,6 +337,31 @@ ipcMain.on('open-external-safe', (_event, url) => {
 });
 
 // ==========================================================================
+// IPC Handlers: Site data of the built-in browser (burn tab and wipe)
+// ==========================================================================
+const browsingSession = () => session.fromPartition('persist:aegis_user');
+
+ipcMain.handle('site-data-clear', async (_event, origins) => {
+  const sess = browsingSession();
+  for (const origin of (Array.isArray(origins) ? origins : []).filter((o) => /^https?:\/\//i.test(o))) {
+    // Cookies set for the parent domain apply to this address too, and a per-origin clear can miss them.
+    for (const cookie of await sess.cookies.get({ url: origin })) {
+      const host = cookie.domain.replace(/^\./, '');
+      await sess.cookies.remove(`${cookie.secure ? 'https' : 'http'}://${host}${cookie.path}`, cookie.name);
+    }
+    await sess.clearStorageData({ origin });
+  }
+  await sess.cookies.flushStore();
+});
+
+ipcMain.handle('site-data-clear-all', async () => {
+  const sess = browsingSession();
+  await sess.clearStorageData();
+  await sess.clearCache();
+  await sess.clearAuthCache();
+});
+
+// ==========================================================================
 // IPC Handlers: Screenshot & Clean PDF Exporter
 // ==========================================================================
 ipcMain.handle('page-capture-screenshot', async () => {

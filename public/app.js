@@ -2149,9 +2149,8 @@
       readerReadingTime.textContent = data.readingTime;
       readerModalBody.replaceChildren(cleanReaderHtml(data.sanitizedHtml));
 
-      // The server never reports fewer than 3, even for a page with none, so 3 means "few or none".
-      if (data.trackersBlocked > 3) {
-        readerTrackersCount.textContent = `${data.trackersBlocked} trackers and ads removed`;
+      if (data.trackersBlocked > 0) {
+        readerTrackersCount.textContent = `${data.trackersBlocked} tracker${data.trackersBlocked === 1 ? '' : 's'} and ads removed`;
         addTrackersRemoved(data.trackersBlocked);
       }
     } catch (err) {
@@ -2741,6 +2740,7 @@
     clearSearchViews();
     lockKeyring();
     closeAllBrowserTabs();
+    window.aegisDesktop?.clearAllSiteData?.().catch(() => showToast('The desktop app could not remove its site data.', 'danger'));
     renderBookmarksList();
     applyTheme('auto');
     document.querySelectorAll('#themeChoices input').forEach(choice => { choice.checked = choice.value === 'auto'; });
@@ -2871,8 +2871,10 @@
         <div class="segments"><button type="button" class="segment active" id="btnWeatherC">°C</button><button type="button" class="segment" id="btnWeatherF">°F</button></div>
       </div>
       <dl class="facts"><div><dt>Humidity</dt><dd>${escapeHtml(a.humidity || '')}</dd></div><div><dt>Wind</dt><dd>${escapeHtml(a.wind || '')}</dd></div></dl>
-      <p class="notice">${icon('alert')}These are typical figures stored in Aegis, not today&rsquo;s weather.</p>
-      <button type="button" class="btn" id="btnLiveWeather">Look up the live forecast</button>`],
+      ${a.live
+        ? `<dl class="facts">${a.forecast.map(d => `<div><dt>${escapeHtml(d.day)}</dt><dd>${escapeHtml(d.condition)}, ${d.highC}° / ${d.lowC}°</dd></div>`).join('')}</dl><p class="hint">From ${escapeHtml(a.source)}.</p>`
+        : `<p class="notice">${icon('alert')}The weather service did not answer. These are typical figures stored in Aegis, not today&rsquo;s weather.</p>
+      <button type="button" class="btn" id="btnLiveWeather">Look up the live forecast</button>`}`],
 
     dictionary: (a) => [a.word, `
       <p class="hint">${escapeHtml(a.phonetic || '')} ${escapeHtml(a.partOfSpeech || '')} <button type="button" class="btn-icon" id="btnSpeakWord" title="Say it" aria-label="Say ${escapeHtml(a.word)}">${icon('sound')}</button></p>
@@ -2889,7 +2891,9 @@
 
     currency: (a) => [`${a.fromAmount} ${a.fromCurrency}`, `
       <p class="big">${escapeHtml(a.result)}</p>
-      <p class="notice">${icon('alert')}Uses a fixed rate stored in Aegis (${escapeHtml(a.rateInfo || '')}), not today&rsquo;s rate.</p>`],
+      ${a.live
+        ? `<p class="hint">${escapeHtml(a.rateInfo || '')}, from ${escapeHtml(a.source)}.</p>`
+        : `<p class="notice">${icon('alert')}The rate service did not answer. This is a fixed rate stored in Aegis (${escapeHtml(a.rateInfo || '')}), not today&rsquo;s rate.</p>`}`],
 
     cheatsheet: (a) => [a.title, `<p class="lead">${escapeHtml(a.description)}</p>${copyBlock(a.code)}`],
     crypto_tool: (a) => [a.algorithm || a.title, `${/UUID/.test(a.algorithm) ? '' : `<p class="hint">For ${escapeHtml(a.input)}</p>`}${copyBlock(a.result)}`],
@@ -3702,6 +3706,8 @@
         } catch(err) {}
       }
       tab.url = resolvedUrl;
+      // Remembered so that burning the tab can clear these sites.
+      if (isWebPage(resolvedUrl)) (tab.visited ||= new Set()).add(new URL(resolvedUrl).origin);
       if (browserState.activeTabId === tab.id) {
         if (browserUrlInput) browserUrlInput.value = formatDisplayUrl(resolvedUrl);
         updatePageActions(resolvedUrl);
@@ -3867,6 +3873,17 @@
     body: JSON.stringify({ tabId })
   });
 
+  // The desktop app's pages keep their cookies and storage inside Electron, not on the server.
+  const clearDesktopSites = async (tab) => {
+    const origins = new Set(tab.visited);
+    if (isWebPage(tab.url)) origins.add(new URL(tab.url).origin);
+    // The page goes first, so that it cannot write its data again.
+    document.getElementById(`wv_${tab.id}`)?.remove();
+    await window.aegisDesktop.clearSiteData([...origins]);
+    tab.visited = new Set();
+    return origins.size;
+  };
+
   async function burnActiveTab() {
     const activeTab = getActiveBrowserTab();
     if (!activeTab) return;
@@ -3881,7 +3898,14 @@
     } catch (e) {
       message = 'The tab is cleared, but the Aegis server did not answer, so its cookies may remain.';
     }
-    if (window.aegisDesktop?.isDesktop) message = 'Tab cleared. The desktop app keeps site cookies until you remove its data.';
+    if (window.aegisDesktop?.isDesktop) {
+      try {
+        const sites = await clearDesktopSites(activeTab);
+        message = sites ? 'Tab burned, with its cookies and site data' : 'Tab burned';
+      } catch (e) {
+        message = 'The tab is cleared, but its site data could not be removed.';
+      }
+    }
     document.getElementById(`wv_${activeTab.id}`)?.remove();
 
     Object.assign(activeTab, { url: '', title: 'New tab', favicon: '', history: [], historyIndex: -1, blockedTrackers: 0 });
@@ -4194,8 +4218,15 @@
     if (window.aegisDesktop?.isDesktop) {
       const wv = document.getElementById(`wv_${activeTab.id}`);
       if (wv && typeof wv.canGoBack === 'function') {
-        if (btnBrowserBack) btnBrowserBack.disabled = !wv.canGoBack();
-        if (btnBrowserForward) btnBrowserForward.disabled = !wv.canGoForward();
+        // A page that has just been created throws until it is ready; it has no history yet either way.
+        let back = false;
+        let forward = false;
+        try {
+          back = wv.canGoBack();
+          forward = wv.canGoForward();
+        } catch (e) {}
+        if (btnBrowserBack) btnBrowserBack.disabled = !back;
+        if (btnBrowserForward) btnBrowserForward.disabled = !forward;
         return;
       }
     }
@@ -5646,6 +5677,16 @@ ${itemsHtml}
     btnClearSiteData.addEventListener('click', async () => {
       const tab = getActiveBrowserTab();
       closeShieldsPopover();
+      if (window.aegisDesktop?.isDesktop) {
+        try {
+          await clearDesktopSites(tab);
+          showToast('Cookies and site data cleared');
+          switchBrowserTab(tab.id);
+        } catch (e) {
+          showToast('Not cleared: the desktop app did not respond.', 'danger');
+        }
+        return;
+      }
       try {
         const data = await (await requestBurn(tab.id)).json();
         const cookies = data.cookiesBurnt || 0;
@@ -5680,7 +5721,7 @@ ${itemsHtml}
     document.getElementById('shieldsNote').textContent = isDesktop
       ? 'The desktop app opens pages directly so that every site works. Use Reader view for a cleaned copy.'
       : 'If you run Aegis at home, the server\u2019s address is your own. Run it elsewhere, or use Tor, to hide it.';
-    btnClearSiteData.style.display = isPage && !isDesktop ? '' : 'none';
+    btnClearSiteData.style.display = isPage ? '' : 'none';
   }
 
   // =========================================================================

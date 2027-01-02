@@ -943,7 +943,7 @@ function renderBotChallengePage({ challenge = {}, targetUrl = '', tabId = '', st
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>🛡️ Verification Required • ${hostEscaped}</title>
+  <title>Verification Required • ${hostEscaped}</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="stylesheet" href="/pages.css">
   <link rel="stylesheet" href="/theme.css">
@@ -976,22 +976,22 @@ function renderBotChallengePage({ challenge = {}, targetUrl = '', tabId = '', st
 
     <div class="action-list">
       <button type="button" class="btn-primary-action" onclick="openDirect()">
-        <span>↗️ Open Directly in Browser Tab (Solves Verification)</span>
+        <span>Open Directly in Browser Tab (Solves Verification)</span>
       </button>
       <div class="btn-row">
         <button type="button" class="btn-secondary-action" onclick="forceRender()">
-          <span>🛡️ Render Page Anyway</span>
+          <span>Render Page Anyway</span>
         </button>
         <button type="button" class="btn-secondary-action" onclick="openReader()">
-          <span>📖 Reader Mode</span>
+          <span>Reader Mode</span>
         </button>
       </div>
       <div class="btn-row">
         <button type="button" class="btn-secondary-action" onclick="searchAegis()">
-          <span>🔍 Search on Aegis</span>
+          <span>Search on Aegis</span>
         </button>
         <button type="button" class="btn-secondary-action" onclick="location.reload()">
-          <span>🔄 Retry Connection</span>
+          <span>Retry Connection</span>
         </button>
       </div>
     </div>
@@ -1015,7 +1015,7 @@ function renderBotChallengePage({ challenge = {}, targetUrl = '', tabId = '', st
       window.parent.postMessage({
         type: 'AEGIS_BROWSER_NAV',
         tabId: TAB_ID,
-        title: '🛡️ Verification Required • ' + HOSTNAME,
+        title: 'Verification Required • ' + HOSTNAME,
         targetUrl: TARGET_URL,
         blockedTrackers: 0
       }, '*');
@@ -1128,14 +1128,10 @@ function renderHttpErrorPage({
 </head>
 <body>
   <div class="error-card">
-    <div class="icon-badge-wrapper">
-      <div class="error-icon-box">⚠️</div>
-    </div>
     <div><span class="status-pill">${escapeHtml(badge)}</span></div>
     <h1>${escapeHtml(heading)}</h1>
 
     <div class="url-display" title="${targetEscaped}">
-      <span>🔗</span>
       <span>${targetEscaped}</span>
     </div>
 
@@ -1143,12 +1139,12 @@ function renderHttpErrorPage({
       <p>${explanation}</p>
       ${isZeeshanPortfolio ? `
         <div class="tip-box">
-          🌟 <strong>Working Portfolio Found:</strong> Zeeshan Saeed's live, verified portfolio is available at:<br>
-          👉 <a href="https://zeeshansaeed.netlify.app" target="_self">https://zeeshansaeed.netlify.app</a> (Click to open immediately)
+          <strong>Working Portfolio Found:</strong> Zeeshan Saeed's live, verified portfolio is available at:<br>
+          <a href="https://zeeshansaeed.netlify.app" target="_self">https://zeeshansaeed.netlify.app</a> (Click to open immediately)
         </div>
       ` : (isRenderNoServer ? `
         <div class="tip-box">
-          ⚡ <strong>Cloud Service Note:</strong> Free web services on Render.com sleep or shut down after inactivity. If this is your project, verify the service status in your Render dashboard.
+          <strong>Cloud Service Note:</strong> Free web services on Render.com sleep or shut down after inactivity. If this is your project, verify the service status in your Render dashboard.
         </div>
       ` : '')}
     </div>
@@ -1170,7 +1166,7 @@ function renderHttpErrorPage({
       </button>
 
       <button type="button" class="btn-action secondary" onclick="goHome();">
-        <span>🏠 Start Page</span>
+        <span>Start Page</span>
       </button>
     </div>
 
@@ -1278,7 +1274,7 @@ async function handleBrowserProxy(req, res) {
       <html lang="en">
       <head>
         <meta charset="utf-8">
-        <title>🛡️ Aegis Security Block | Access Restricted</title>
+        <title>Aegis Security Block | Access Restricted</title>
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <link rel="stylesheet" href="/pages.css">
         <link rel="stylesheet" href="/theme.css">
@@ -1293,20 +1289,20 @@ async function handleBrowserProxy(req, res) {
             </svg>
           </div>
           <div class="security-badge">SSRF GUARD ACTIVE</div>
-          <h2>🛡️ Aegis Security Block</h2>
+          <h2>Aegis Security Block</h2>
           <p class="lead">
             Private LAN or loopback IP ranges (<span class="host-pill">${hostEscaped}</span>) are protected and cannot be accessed via the browser proxy.
           </p>
 
           <div class="action-options">
             <button type="button" class="btn-primary-action" onclick="searchAegis('${escapeHtml(queryTerm)}')">
-              <span>🔍 Search Aegis for "${escapeHtml(queryTerm)}"</span>
+              <span>Search Aegis for "${escapeHtml(queryTerm)}"</span>
             </button>
             <button type="button" class="btn-secondary-action" onclick="openExternal('${targetEscaped}')">
-              <span>↗️ Open Directly in External Window</span>
+              <span>Open Directly in External Window</span>
             </button>
             <button type="button" class="btn-secondary-action" onclick="goHome()">
-              <span>🏠 Return to Aegis Browser Home</span>
+              <span>Return to Aegis Browser Home</span>
             </button>
           </div>
 
@@ -1631,7 +1627,6 @@ async function handleBrowserProxy(req, res) {
       </head>
       <body>
         <div class="card">
-          <div class="icon">🛡️</div>
           <h2>Could Not Connect to Web Host</h2>
           <div class="url-box">${escapeHtml(cleanUrl)}</div>
           <p>${isTimeout ? 'The destination host timed out after 16 seconds. The server might be unreachable or blocking automated requests.' : escapeHtml(err.message)}</p>
